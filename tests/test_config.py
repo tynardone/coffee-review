@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from coffee_review.config import (
     CleanSettings,
     CoffeeSiteSettings,
+    EnrichSettings,
     Settings,
     concurrency_for_rate,
     get_settings,
@@ -156,3 +157,13 @@ def test_roaster_thresholds_must_be_ordered() -> None:
 def test_roaster_threshold_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("COFFEE_REVIEW_CLEAN__ROASTER_MERGE_AT", "0.95")
     assert load_settings().clean.roaster_merge_at == 0.95
+
+
+def test_enrich_base_year_default_and_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load_settings().enrich.base_year == 2025
+
+    monkeypatch.setenv("COFFEE_REVIEW_ENRICH__BASE_YEAR", "2019")
+    assert load_settings().enrich.base_year == 2019
+
+    with pytest.raises(ValidationError):
+        EnrichSettings(base_year=1996)
