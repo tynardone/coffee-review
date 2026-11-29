@@ -170,3 +170,4 @@ Designed when reached.
 
 - Measure the right `--rate` from real runs and record it (ADR 0005 allows up to 10/s).
 - Prices in review text: before 2009 the price field is `NA`, but 78 of 1,738 older pages give a dollar price in the review itself (`Twelve-ounce can $3.29, or $4.39 per pound`). Extracting them is parse/clean work, often with two prices per page. CPI already covers 1997 onwards.
+- Revisit how origin regions are cleaned. Today `origin_growing_region` comes from a hand-kept table (`origin_regions.csv`, ~550 rows), and many of its rows rest on trade knowledge of which place lies in which region rather than on the text. Wanted: cleaning that groups region names from the text alone, without a large lookup table, with any trade-knowledge mapping left to a later enrichment step. Set aside so far (2026-11-29): grouping by each country's commonest names, and taking the most specific name that's common enough.
