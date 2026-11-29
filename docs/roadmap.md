@@ -14,7 +14,7 @@ Why things are the way they are: [decisions/](decisions/).
 - [x] pytest harness; tests for the HTTP client
 - [x] Strict mypy, pre-commit hooks, GitHub Actions workflow
 - [x] Roadmap, conventions, decision records, README
-- [ ] CI green on GitHub (after the remote is created)
+- [x] CI green on GitHub (after the remote is created)
 
 **Done when:** `uv run coffee-review --help` works, pre-commit and the full
 check suite pass locally, `http.py` is tested, the CI workflow is written, and
@@ -145,18 +145,22 @@ clean stage. How it works: `transforms/growing_regions.py`.
 **Done when:** every covered country with 150+ reviews names a region for at
 least 85% of its reviews with region text, and the rules have tests.
 
-## M6. Enrich and final table
+## M6. Enrich: comparable prices
 
-Starting input: `data/clean/`, with `price_currency` as ISO codes and
-`review_month` on the 1st (the FX and CPI join keys). dbt-duckdb is revisited
-here ([ADR 0008](decisions/0008-clean-in-polars.md)).
+Why: prices are in the roaster's currency and the review month's money, so
+`NT$700/200 g` in 2014 and `$22/12 oz` in 2024 can't be compared. Enrich puts
+every price in US dollars of one reference year, per 100 g. dbt moved to M8
+([ADR 0010](decisions/0010-enrich-in-polars.md)).
 
-- [ ] Join clean reviews to FX and CPI; USD price and inflation-adjusted USD price, base period documented
-- [ ] Write and publish the final-table schema
-- [ ] `coffee-review run [--full]` runs everything in order
+- [x] Design written and approved (2026-11-27)
+- [x] `coffee-review enrich`: `price_usd`, `price_usd_<year>` and `price_per_100g_usd_<year>` on every priced review; the reference year is `COFFEE_REVIEW_ENRICH__BASE_YEAR` (default 2025) and names the columns
+- [x] Every unconverted price says why (`price_conversion`); a single unpublished CPI month is estimated from its neighbours and flagged
+- [x] The contract is built from the reference year; the report's first line names the scale
+- [x] First real run (2026-11-29): 7,261 of 7,335 priced reviews converted. The other 74 are from November 2026, whose CPI isn't out yet. 63 used the estimated October 2025 CPI. The median price per 100 g in USD is about $7 in 2025 dollars, steady across years; the dearest are $400 Geisha lots sold in 20 g samples.
 
-**Done when:** a full run from nothing produces the final table, an incremental
-run updates it, and a small end-to-end test passes.
+**Done when:** a run from the clean and economic layers writes both enriched
+tables and the report, every unconverted price has a reason, and the
+conversion has hand-worked tests.
 
 ## Later
 

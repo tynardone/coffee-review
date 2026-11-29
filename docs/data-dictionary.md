@@ -148,7 +148,7 @@ One row per roasted review (espresso included).
 | `origin_country` | String | yes | – | Where the coffee was grown: one country (Hawaiʻi and Puerto Rico count as their own), "Multiple" for a blend, empty if not disclosed. |
 | `origin_region` | String | yes | – | The growing region(s), comma-separated, without filler words; direction words kept ("Guji, Oromia", "North Sumatra"). |
 | `origin_growing_region` | String | yes | – | The standard growing region, for the 15 countries with the most reviews (Yirgacheffe, Huila, Minas Gerais); "Multiple" when the text names more than one. Empty otherwise. |
-| `roast_level` | Enum (6 roast levels) | yes | – | Roast level, ordered light to dark: Light, Medium-Light, Medium, Medium-Dark, Dark, Very Dark. |
+| `roast_level` | Enum (6 values, in order) | yes | – | Roast level, ordered light to dark: Light, Medium-Light, Medium, Medium-Dark, Dark, Very Dark. |
 | `agtron_whole` | Int16 | yes | > 0, ≤ 7000 | Agtron reading of the whole bean: higher is lighter. |
 | `agtron_ground` | Int16 | yes | > 0, ≤ 7000 | Agtron reading of the ground coffee: higher is lighter. |
 | `agtron_swapped` | Boolean | no | – | True when the readings were printed ground-first (June 2002 – March 2003) and swapped back. |
@@ -284,6 +284,34 @@ Key: each (`month`, `series`) appears once.
 | `month` | Date | no | always the 1st | The month, stored as its 1st. |
 | `series` | String | no | – | The series id (CUUR0000SA0: CPI-U, all items, US city average, not seasonally adjusted). |
 | `index_value` | Float64 | no | > 0 | The index for the month (1982–84 = 100 for CUUR0000SA0). |
+
+## Enriched layer: `data/enriched/`
+
+The clean tables with prices put on one scale: US dollars of a reference year, set by `COFFEE_REVIEW_ENRICH__BASE_YEAR` (default 2025). The year names two of the columns, shown here for the default. Checked against the contract in `models/enriched.py` on every run (ADR 0010). Written by `enrich`.
+
+### `roasted/reviews.parquet`
+
+Every clean roasted column, then:
+
+| Column | Type | Can be empty | Checks | Meaning |
+|---|---|---|---|---|
+| `price_usd` | Float64 | yes | > 0 | The price in US dollars of the review month. |
+| `price_usd_2025` | Float64 | yes | > 0 | The price in 2025 US dollars (CPI-U, US city average, annual mean of 2025); the year follows COFFEE_REVIEW_ENRICH__BASE_YEAR. |
+| `price_per_100g_usd_2025` | Float64 | yes | > 0 | The price per 100 grams in 2025 US dollars, for prices by weight; the year follows COFFEE_REVIEW_ENRICH__BASE_YEAR. |
+| `price_cpi_estimated` | Boolean | no | – | The review month's CPI was estimated from the months either side (a month the BLS never published). |
+| `price_conversion` | Enum (5 values, in order) | no | – | Why the price was or wasn't converted: no_price, no_review_month, no_fx_rate, no_cpi_month, converted. |
+
+### `green/reviews.parquet`
+
+Every clean green column, then:
+
+| Column | Type | Can be empty | Checks | Meaning |
+|---|---|---|---|---|
+| `price_usd` | Float64 | yes | > 0 | The price in US dollars of the review month. |
+| `price_usd_2025` | Float64 | yes | > 0 | The price in 2025 US dollars (CPI-U, US city average, annual mean of 2025); the year follows COFFEE_REVIEW_ENRICH__BASE_YEAR. |
+| `price_per_100g_usd_2025` | Float64 | yes | > 0 | The price per 100 grams in 2025 US dollars, for prices by weight; the year follows COFFEE_REVIEW_ENRICH__BASE_YEAR. |
+| `price_cpi_estimated` | Boolean | no | – | The review month's CPI was estimated from the months either side (a month the BLS never published). |
+| `price_conversion` | Enum (5 values, in order) | no | – | Why the price was or wasn't converted: no_price, no_review_month, no_fx_rate, no_cpi_month, converted. |
 
 ## Lookup tables: `src/coffee_review/transforms/lookups/`
 

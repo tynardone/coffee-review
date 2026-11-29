@@ -18,6 +18,7 @@ src/coffee_review/
     parsed.py          Parsed review records and parse issues.
     clean.py           The clean-table contract (pandera) and cleaning-rule names.
     economic.py        Exchange-rate and CPI rows and the economic-table contracts.
+    enriched.py        The enriched-table contract, built from the reference year.
     contract_checks.py Checks shared by the pandera contracts.
   clients/             Talk to the outside world over HTTP. Return raw text/JSON.
     economic.py        Telling an economic-data source's answer from a refusal.
@@ -30,6 +31,8 @@ src/coffee_review/
     lots.py, text.py
                        One module per field family.
     economic.py        What FX days and CPI years to fetch; build the economic tables.
+    growing_regions.py An origin's growing region, from lookups/origin_regions.csv.
+    price_in_usd.py    Prices in US dollars of the reference year (the enrich stage).
     lookup_tables.py   Loads the CSVs in lookups/ (the one file access allowed).
     lookups/           Hand-kept and generated lookup tables, versioned with code.
   pipeline/            One module per stage: wires clients + storage + parsers/transforms.

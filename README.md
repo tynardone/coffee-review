@@ -13,7 +13,7 @@ as much the point as the dataset.
 3. **Clean**: normalize dates, scores, origins, prices and roaster names into a typed table.
 4. **Economic data**: monthly exchange rates (OpenExchangeRates) and US
    CPI-U (BLS), fetched once and kept.
-5. **Enrich**: convert prices to USD and adjust for inflation.
+5. **Enrich**: convert prices to US dollars of one reference year, and per 100 g.
 
 Each stage reads one data layer under `data/` and writes the next, so any stage
 can be rerun on its own. Status: see the [roadmap](docs/roadmap.md).
@@ -159,6 +159,27 @@ rerun none. Every response is kept as received under `data/raw/fx/` and
 needs no new requests. Exit codes: 0 finished · 1 error · 3 stopped because the
 source refused or didn't answer (rerun later; it carries on). See
 [ADR 0009](docs/decisions/0009-keep-raw-economic-responses.md).
+
+## Enriching
+
+```bash
+uv run coffee-review enrich
+```
+
+Puts every price on one scale: US dollars of a reference year, per 100 g.
+Needs `clean`, `fx` and `cpi` to have run, and makes no requests. It writes
+`data/enriched/roasted/` and `data/enriched/green/` (each a `reviews.parquet`
+with every clean column plus `price_usd`, `price_usd_2025`,
+`price_per_100g_usd_2025`, `price_cpi_estimated` and `price_conversion`), and
+`data/enriched/report.md`.
+
+The reference year is `COFFEE_REVIEW_ENRICH__BASE_YEAR` (default 2025). It
+names the columns, so a number's year is always in sight, and the report's
+first line says what the scale is. A year whose 12 CPI months aren't all
+published stops the run. Every price that isn't converted says why in
+`price_conversion` (no price, no exchange rate, or no CPI yet for its month).
+Exit codes: 0 finished · 1 error. See
+[ADR 0010](docs/decisions/0010-enrich-in-polars.md).
 
 ## Checks
 
