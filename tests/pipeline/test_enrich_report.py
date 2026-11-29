@@ -103,3 +103,13 @@ def test_markdown_starts_with_the_scale() -> None:
 
     assert lines[0] == "# Enrich report"
     assert lines[1] == report.scale_line()
+
+
+def test_scale_line_names_the_neighbours_year_at_a_year_boundary() -> None:
+    report = build_enrich_report(
+        *empty(2019), base_year=2019, filled_months=(date(2019, 1, 1),)
+    )
+
+    assert report.scale_line().endswith(
+        "January 2019 estimated from December 2018 and February)."
+    )

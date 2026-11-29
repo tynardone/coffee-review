@@ -12,7 +12,7 @@ import pytest
 from coffee_review.models.economic import CPI_SCHEMA, FX_SCHEMA
 from coffee_review.models.enriched import validate_enriched
 from coffee_review.pipeline.clean import run_clean
-from coffee_review.pipeline.enrich import run_enrich
+from coffee_review.pipeline.enrich import MissingCpiSeriesError, run_enrich
 from coffee_review.storage.economic_store import (
     EconomicLayerMissingError,
     EconomicStore,
@@ -157,3 +157,14 @@ def test_elapsed_from_clock(tmp_path: Path) -> None:
     )
 
     assert result.elapsed_seconds == 2.5
+
+
+def test_a_cpi_series_with_no_rows_says_so(tmp_path: Path) -> None:
+    with pytest.raises(MissingCpiSeriesError, match="no rows for CPI series OTHER"):
+        run_enrich(
+            clean=clean_store(),
+            economic=economic_store(tmp_path),
+            enriched=InMemoryEnrichedStore(),
+            base_year=2025,
+            cpi_series="OTHER",
+        )

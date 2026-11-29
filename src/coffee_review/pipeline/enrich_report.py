@@ -36,6 +36,11 @@ def _previous(month: date) -> date:
     return month.replace(month=month.month - 1)
 
 
+def _neighbour(month: date, of: date) -> str:
+    """A neighbouring month's name, with its year when it isn't ``of``'s."""
+    return f"{month:%B}" if month.year == of.year else f"{month:%B %Y}"
+
+
 def _next(month: date) -> date:
     if month.month == 12:
         return month.replace(year=month.year + 1, month=1)
@@ -68,7 +73,8 @@ class EnrichReport:
         """The report's first line: the scale every converted price is on."""
         year = self.base_year
         estimated = [
-            f"{m:%B %Y} estimated from {_previous(m):%B} and {_next(m):%B}"
+            f"{m:%B %Y} estimated from {_neighbour(_previous(m), m)}"
+            f" and {_neighbour(_next(m), m)}"
             for m in self.filled_months
             if m.year == year
         ]

@@ -42,6 +42,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+class MissingCpiSeriesError(Exception):
+    """The CPI table has no rows for the configured series."""
+
+
 @dataclass(frozen=True)
 class EnrichRunResult:
     """What an enrich run produced.
@@ -103,12 +107,18 @@ def run_enrich(
         EnrichContractError: If a table breaks its contract.
         CleanLayerMissingError: If there's no clean data yet.
         EconomicLayerMissingError: If there's no FX or CPI table yet.
+        MissingCpiSeriesError: If the CPI table has no rows for ``cpi_series``.
     """
     started = clock()
     fx = economic.read_table("fx")
-    cpi = fill_cpi_gaps(
-        economic.read_table("cpi").filter(pl.col("series") == cpi_series)
-    )
+    series = economic.read_table("cpi").filter(pl.col("series") == cpi_series)
+    if series.is_empty():
+        msg = (
+            f"no rows for CPI series {cpi_series} in {economic.location('cpi')}:"
+            " run coffee-review cpi after changing COFFEE_REVIEW_ECONOMIC__CPI_SERIES"
+        )
+        raise MissingCpiSeriesError(msg)
+    cpi = fill_cpi_gaps(series)
     tables: dict[EnrichedTable, pl.DataFrame] = {
         name: validate_enriched(
             convert_prices(frame.lazy(), fx, cpi, base_year).collect(), name, base_year
