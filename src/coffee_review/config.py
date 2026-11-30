@@ -175,6 +175,17 @@ class CleanSettings(BaseModel):
         return self
 
 
+class EnrichSettings(BaseModel):
+    """Which year's US dollars the enrich stage puts prices in.
+
+    The year names the price columns (``price_usd_2025``), so a reader always
+    sees which year's dollars a number is in. Its 12 CPI months must be
+    published; the run stops otherwise.
+    """
+
+    base_year: int = Field(default=2025, ge=1997)  # CPI starts in 1997
+
+
 class Settings(BaseSettings):
     """Every setting the project has, loaded from the environment and ``.env``.
 
@@ -197,6 +208,7 @@ class Settings(BaseSettings):
     bls: BlsSettings = Field(default_factory=BlsSettings)
     economic: EconomicSettings = Field(default_factory=EconomicSettings)
     clean: CleanSettings = Field(default_factory=CleanSettings)
+    enrich: EnrichSettings = Field(default_factory=EnrichSettings)
 
     # Root of every data layer (raw, parsed, ...) and of run logs.
     data_dir: Path = Path("data")

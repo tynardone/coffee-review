@@ -19,6 +19,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from coffee_review.config import EnrichSettings
 from coffee_review.models.clean import (
     RULE_DESCRIPTIONS,
     CleanGreenFrame,
@@ -26,6 +27,7 @@ from coffee_review.models.clean import (
     CleanRoastedFrame,
 )
 from coffee_review.models.economic import CpiFrame, FxFrame
+from coffee_review.models.enriched import enriched_schema
 from coffee_review.models.parsed import GreenReview, ParseIssue, RoastedReview
 from coffee_review.models.scrape import ManifestRecord
 from coffee_review.storage.parsed_store import reviews_frame
@@ -34,7 +36,10 @@ if TYPE_CHECKING:
     import pandera.polars as pa
     from pydantic import BaseModel
 
+    from coffee_review.models.enriched import EnrichedTable
+
 OUT = Path(__file__).parent.parent / "docs" / "data-dictionary.md"
+DEFAULT_BASE_YEAR = EnrichSettings().base_year
 
 # Columns a store adds that no model field defines.
 EXTRA_COUNT = "How many labels on the page went to extra_fields (unknown labels)."
@@ -192,6 +197,20 @@ def render() -> str:
             FxFrame,
         ),
         _pandera_table("`cpi.parquet`", "One row per series and month.", CpiFrame),
+        "## Enriched layer: `data/enriched/`",
+        (
+            "The clean tables with prices put on one scale: US dollars of a"
+            " reference year, set by `COFFEE_REVIEW_ENRICH__BASE_YEAR` (default"
+            f" {DEFAULT_BASE_YEAR}). The year names two of the columns, shown here"
+            " for the default. Checked against the contract in"
+            " `models/enriched.py` on every run (ADR 0010). Written by `enrich`."
+        ),
+        _enriched_table(
+            "`roasted/reviews.parquet`", "Every clean roasted column, then:", "roasted"
+        ),
+        _enriched_table(
+            "`green/reviews.parquet`", "Every clean green column, then:", "green"
+        ),
         "## Lookup tables: `src/coffee_review/transforms/lookups/`",
         (
             "Versioned with the code. A table gains a row when the clean report"
@@ -291,6 +310,31 @@ def _pandera_table(title: str, about: str, model: type[pa.DataFrameModel]) -> st
     return "\n".join(lines)
 
 
+def _enriched_table(title: str, about: str, table: EnrichedTable) -> str:
+    clean = CleanRoastedFrame if table == "roasted" else CleanGreenFrame
+    added = {
+        name: column
+        for name, column in enriched_schema(table, DEFAULT_BASE_YEAR).columns.items()
+        if name not in clean.to_schema().columns
+    }
+    lines = [
+        f"### {title}",
+        "",
+        about,
+        "",
+        "| Column | Type | Can be empty | Checks | Meaning |",
+        "|---|---|---|---|---|",
+    ]
+    for name, column in added.items():
+        checks = ", ".join(_check(c) for c in column.checks) or "–"
+        empty = "yes" if column.nullable else "no"
+        lines.append(
+            f"| `{name}` | {_polars_type(column.dtype)} | {empty}"
+            f" | {checks} | {_cell(column.description or '')} |"
+        )
+    return "\n".join(lines)
+
+
 def _rules_table() -> str:
     lines = [
         "### Cleaning rules",
@@ -339,8 +383,10 @@ def _check(check: Any) -> str:
 
 
 def _polars_type(dtype: Any) -> str:
-    text = str(dtype)
-    return "Enum (6 roast levels)" if text.startswith("Enum") else text
+    categories = getattr(getattr(dtype, "type", None), "categories", None)
+    if categories is not None:
+        return f"Enum ({len(categories)} values, in order)"
+    return str(dtype)
 
 
 def _python_type(annotation: Any) -> str:

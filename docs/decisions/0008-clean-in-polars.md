@@ -1,6 +1,6 @@
 # 0008. The clean stage is Polars, with hand-kept lookup tables
 
-Date: 2026-11-22 · Status: accepted
+Date: 2026-11-22 · Status: accepted (dbt moved from enrich to M8 by [ADR 0010](0010-enrich-in-polars.md))
 
 ## Context
 

@@ -22,6 +22,8 @@ from coffee_review.models.scrape import ScrapeSummary
 from coffee_review.pipeline.clean import CleanRunResult
 from coffee_review.pipeline.clean_report import build_clean_report
 from coffee_review.pipeline.economic import EconomicRunResult
+from coffee_review.pipeline.enrich import EnrichRunResult
+from coffee_review.pipeline.enrich_report import build_enrich_report
 from coffee_review.pipeline.parse import ParseRunResult
 from coffee_review.pipeline.parse_report import build_parse_report
 from coffee_review.pipeline.roaster_review import ApplyResult, InvalidReviewSheetError
@@ -29,6 +31,10 @@ from coffee_review.progress_display import RichRunProgress
 from coffee_review.storage.clean_store import UnreadableReviewSheetError
 from coffee_review.storage.parsed_store import ParsedLayerMissingError
 from coffee_review.storage.raw_store import ManifestSchemaError
+from coffee_review.transforms.price_in_usd import IncompleteBaseYearError
+from tests.models.test_enriched_contract import enriched
+
+ENRICHED_ROASTED, ENRICHED_GREEN = enriched("roasted"), enriched("green")
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -321,6 +327,48 @@ def test_error_shown_once(
     assert "manifest schema version 99" in (tmp_path / "run.log").read_text()
 
 
+# --- enrich
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "text"),
+    [
+        (None, 0, "report: data/enriched/report.md"),
+        (
+            IncompleteBaseYearError("CPI for 2026 is missing 2026-11, 2026-12"),
+            1,
+            "enrich failed: CPI for 2026 is missing 2026-11, 2026-12",
+        ),
+    ],
+    ids=["finished", "incomplete-base-year"],
+)
+def test_enrich_reports_and_fails_cleanly(
+    error: Exception | None, code: int, text: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_enrich(settings: Settings) -> EnrichRunResult:
+        if error is not None:
+            raise error
+        report = build_enrich_report(
+            ENRICHED_ROASTED.clear(),
+            ENRICHED_GREEN.clear(),
+            base_year=2025,
+            filled_months=(),
+        )
+        return EnrichRunResult(
+            report=report,
+            elapsed_seconds=0.1,
+            report_location="data/enriched/report.md",
+        )
+
+    monkeypatch.setattr(cli, "enrich", fake_enrich)
+    monkeypatch.setattr(cli, "configure_logging", lambda *args, **kwargs: None)
+
+    result = runner.invoke(app, ["enrich"])
+
+    assert result.exit_code == code
+    assert text in result.output
+
+
 # --- fx and cpi
 
 
@@ -369,7 +417,7 @@ def test_fx_command_without_key_exits_1_with_the_message() -> None:
 
 
 @pytest.mark.parametrize(
-    "command", ["scrape", "parse", "clean", "fx", "cpi", "roasters"]
+    "command", ["scrape", "parse", "clean", "enrich", "fx", "cpi", "roasters"]
 )
 def test_every_command_in_help(command: str) -> None:
     output = runner.invoke(app, ["--help"]).output

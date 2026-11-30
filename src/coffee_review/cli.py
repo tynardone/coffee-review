@@ -20,6 +20,7 @@ from coffee_review.config import MAX_RATE_PER_SEC, get_settings
 from coffee_review.logging_setup import FILE_ONLY, configure_logging, run_log_path
 from coffee_review.pipeline.clean import clean
 from coffee_review.pipeline.economic import cpi, fx
+from coffee_review.pipeline.enrich import enrich
 from coffee_review.pipeline.parse import parse
 from coffee_review.pipeline.roaster_review import (
     InvalidReviewSheetError,
@@ -199,6 +200,31 @@ def clean_command() -> None:
         logger.debug("clean failed", exc_info=True)  # full traceback, log file only
         logger.error("clean failed: %s: %s", type(exc).__name__, exc, extra=FILE_ONLY)
         typer.echo(f"clean failed: {exc}", err=True)  # the terminal's one copy
+        raise typer.Exit(EXIT_ERROR) from None
+    typer.echo(f"report: {result.report_location}")
+
+
+@app.command("enrich")
+def enrich_command() -> None:
+    """Put every price in US dollars of one year, in data/enriched, with a report.
+
+    The year is COFFEE_REVIEW_ENRICH__BASE_YEAR (default 2025) and names the
+    price columns (price_usd_2025). Needs clean, fx and cpi to have run.
+    Exit codes: 0 finished, 1 error (the year's CPI isn't all published, no
+    clean or economic data yet, or a table breaking its contract).
+    """
+    settings = get_settings()
+    configure_logging(
+        settings.log_level,
+        run_log_path(settings.data_dir, "enrich", datetime.now(UTC)),
+        console=Console(stderr=True),
+    )
+    try:
+        result = enrich(settings)
+    except Exception as exc:
+        logger.debug("enrich failed", exc_info=True)  # full traceback, log file only
+        logger.error("enrich failed: %s: %s", type(exc).__name__, exc, extra=FILE_ONLY)
+        typer.echo(f"enrich failed: {exc}", err=True)  # the terminal's one copy
         raise typer.Exit(EXIT_ERROR) from None
     typer.echo(f"report: {result.report_location}")
 

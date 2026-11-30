@@ -20,16 +20,18 @@ flowchart LR
     lookups[["transforms/lookups/*.csv<br>places, currencies, units"]]
     rawref[("data/raw/<br>fx/, cpi/<br>JSON responses")]
     economic[("data/economic/<br>fx, cpi")]
-    final[("final table")]
+    enriched[("data/enriched/<br>roasted, green<br>reviews.parquet")]
+    marts[("dashboard tables<br>(planned, dbt)")]
 
     site -->|"coffee-review scrape"| raw
     raw -->|"coffee-review parse"| parsed
     parsed -->|"coffee-review clean"| clean
     lookups -.->|read by| clean
-    clean -.->|"enrich, dbt<br>(planned)"| final
+    clean -->|"coffee-review enrich"| enriched
     apis -->|"coffee-review fx / cpi"| rawref
     rawref -->|rebuilt every run| economic
-    economic -.->|"(planned)"| final
+    economic -->|read by| enriched
+    enriched -.->|"M8"| marts
 ```
 
 | Layer | Written by | What it holds | Every run |
@@ -38,10 +40,11 @@ flowchart LR
 | Parsed | `parse` | one row per review, every value as the page's text | replaced in full (≈6 s) |
 | Clean (silver) | `clean` | typed columns, a log of every change, a report | replaced in full (≈1 s) |
 | Economic | `fx`, `cpi` | exchange rates and US CPI; the responses they came from in `data/raw/` | fetches only what's missing; tables rebuilt in full |
-| Marts (gold) | enrich (planned) | joined to exchange rates and inflation | – |
+| Enriched | `enrich` | the clean tables with every price in US dollars of the reference year, and per 100 g | replaced in full (<1 s) |
+| Marts (gold) | dbt (M8, planned) | the dashboard tables | – |
 
 Each stage also writes a Markdown report next to its data
-(`data/parsed/report.md`, `data/clean/report.md`) and a run log under
+(`data/parsed/report.md`, `data/clean/report.md`, `data/enriched/report.md`) and a run log under
 `data/logs/`.
 
 ## The dependency tree

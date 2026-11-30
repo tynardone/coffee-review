@@ -17,6 +17,7 @@ from coffee_review.models.clean import LOG_SCHEMA, REVIEW_SHEET_SCHEMA
 from coffee_review.models.common import require_slug
 from coffee_review.models.scrape import ManifestRecord
 from coffee_review.storage.clean_store import CleanLayerMissingError
+from coffee_review.storage.enriched_store import EnrichedLayerMissingError
 from coffee_review.storage.parsed_store import ParsedLayerMissingError, reviews_frame
 from coffee_review.storage.raw_store import PageNotFoundError
 
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from coffee_review.models.clean import CleanTable
+    from coffee_review.models.enriched import EnrichedTable
     from coffee_review.models.parsed import Dataset, ParsedReview, ParseIssue
     from coffee_review.models.scrape import SitemapEntry
 
@@ -245,6 +247,34 @@ class InMemoryCleanStore:
         return "in memory"
 
     def roaster_review_location(self) -> str:
+        return "in memory"
+
+    def close(self) -> None:
+        pass
+
+
+class InMemoryEnrichedStore:
+    """An EnrichedStore that keeps the last write in memory."""
+
+    def __init__(self) -> None:
+        self.tables: dict[str, pl.DataFrame] = {}
+        self.report_markdown = ""
+        self.writes = 0
+
+    def write(
+        self, roasted: pl.DataFrame, green: pl.DataFrame, report_markdown: str
+    ) -> None:
+        self.tables = {"roasted": roasted, "green": green}
+        self.report_markdown = report_markdown
+        self.writes += 1
+
+    def read_table(self, table: EnrichedTable) -> pl.DataFrame:
+        if table not in self.tables:
+            msg = "no enriched data in memory: run enrich first"
+            raise EnrichedLayerMissingError(msg)
+        return self.tables[table]
+
+    def report_location(self) -> str:
         return "in memory"
 
     def close(self) -> None:
