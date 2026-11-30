@@ -168,6 +168,19 @@ Designed when reached.
 
 - **M7.** Orchestration with Dagster, replacing the hand-wired `pipeline/`
 - **M8.** Dashboard over the final table (DuckDB-backed)
+  - Starting point for the design (2026-11-29): one wide gold table, not a
+    star schema. Thin dimensions, one fact and about 7,000 rows mean joins
+    add nothing, and dashboards read one table most simply. The planned
+    tables:
+    - `reviews`: every cleaned and enriched column, with a stable price
+      column name (the reference year moves to a column of its own).
+    - Bridge tables for values that repeat within a review:
+      `review_flavour_notes(review_id, note)`, and `review_origins` once
+      blends are split.
+    - Optionally `roasters`: an aggregate of `reviews` (review count, mean
+      rating, first and last review), not a dimension the reviews depend on.
+  - Move to a star schema when a second fact table or source shares
+    dimensions with reviews; record that switch in an ADR.
 - **M9.** Machine learning on the final table
 
 ## Backlog
