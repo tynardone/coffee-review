@@ -1,0 +1,5 @@
+# Template for $DAGSTER_HOME/dagster.yaml (data/dagster/; data/ isn't committed).
+# Captures the stages' own log lines in each Dagster run's log.
+python_logs:
+  managed_python_loggers: ["coffee_review"]
+  python_log_level: INFO

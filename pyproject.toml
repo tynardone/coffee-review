@@ -39,6 +39,11 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
+orchestration = [
+    "dagster>=1.13,<1.14",
+    "dagster-dg-cli>=1.13,<1.14",
+    "dagster-webserver>=1.13,<1.14",
+]
 
 [tool.ruff]
 # marimo notebooks are scratch work, not held to the project's lint or format.
@@ -110,7 +115,7 @@ include_external_packages = true
 name = "The dependency rule: cli → pipeline → workers → models and config"
 type = "layers"
 layers = [
-    "coffee_review.cli",
+    "coffee_review.cli | coffee_review.orchestration",
     "coffee_review.pipeline | coffee_review.logging_setup | coffee_review.progress_display",
     "coffee_review.clients | coffee_review.storage | coffee_review.parsers | coffee_review.transforms",
     "coffee_review.models | coffee_review.config",
@@ -136,3 +141,12 @@ exclude = ["^notebooks/"]
 # marimo notebooks: cells are untyped functions; mypy leaves them alone.
 module = "notebooks.*"
 ignore_errors = true
+
+[tool.dg]
+directory_type = "project"
+
+[tool.dg.project]
+root_module = "coffee_review.orchestration"
+
+[tool.uv]
+default-groups = ["dev", "orchestration"]
