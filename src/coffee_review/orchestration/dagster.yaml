@@ -3,3 +3,7 @@
 python_logs:
   managed_python_loggers: ["coffee_review"]
   python_log_level: INFO
+
+# Don't send anonymous usage statistics to Dagster.
+telemetry:
+  enabled: false

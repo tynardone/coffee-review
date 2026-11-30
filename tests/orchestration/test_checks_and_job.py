@@ -168,8 +168,11 @@ def test_failed_blocking_check_stops_enrich(
         for e in result.get_asset_materialization_events()
         if e.asset_key is not None
     }
+    started = {
+        e.step_key for e in result.all_events if e.event_type_value == "STEP_START"
+    }
     assert "clean_reviews" in materialized
-    assert "enriched_reviews" not in materialized
+    assert "enriched_reviews" not in started  # skipped, not started and failed
 
 
 def test_job_selects_all_six() -> None:
