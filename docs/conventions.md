@@ -12,6 +12,9 @@ src/coffee_review/
   config.py            Settings only.
   logging_setup.py     Terminal + run-log logging for CLI runs. Used by cli only.
   progress_display.py  The Rich progress bar. Used by cli only.
+  orchestration/       Dagster: one asset per stage, calling pipeline; checks; a job.
+    definitions.py     Loads defs/ and binds the settings resource (dg's entry point).
+    defs/              reviews.py, economic.py (assets), checks.py, jobs.py.
   models/              pydantic models: the contracts between stages.
     common.py          Slugs, UTC datetimes, the frozen base, formatting helpers.
     scrape.py          Sitemap entries, manifest rows, scrape summaries.

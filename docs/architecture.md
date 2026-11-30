@@ -57,9 +57,10 @@ and it isn't just a convention: two **import-linter** contracts in
 ```mermaid
 flowchart TD
     cli["<b>cli.py</b><br>arguments → pipeline calls"]
+    orchestration["<b>orchestration/</b><br>Dagster assets and checks<br>→ pipeline calls"]
 
     subgraph runs ["run a stage"]
-        pipeline["<b>pipeline/</b><br>scrape · parse · clean<br>+ reports"]
+        pipeline["<b>pipeline/</b><br>scrape · parse · clean · enrich<br>+ reports"]
         logging_setup["<b>logging_setup.py</b>"]
         progress["<b>progress_display.py</b>"]
     end
@@ -77,6 +78,7 @@ flowchart TD
     end
 
     cli --> pipeline
+    orchestration --> pipeline
     cli --> logging_setup
     cli --> progress
     pipeline --> clients

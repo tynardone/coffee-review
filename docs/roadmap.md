@@ -162,11 +162,25 @@ every price in US dollars of one reference year, per 100 g. dbt moved to M8
 tables and the report, every unconverted price has a reason, and the
 conversion has hand-worked tests.
 
+## M7. Dagster (branch `m7-dagster`)
+
+Why: see the pipeline and its run history in one place, learn the tool on a
+real pipeline, and leave room to schedule it later
+([ADR 0011](decisions/0011-dagster-as-a-thin-layer.md)).
+
+- [x] Design written and approved (2026-11-29)
+- [x] Six assets, one per stage, each calling the existing stage and recording its results and report; `raw_reviews` takes `full` and `limit`
+- [x] Blocking contract checks on clean, fx, cpi and enriched; a warning check for new values to review
+- [x] `refresh_everything` runs every asset; no retries, schedules or sensors
+- [x] First run (2026-11-29): `dg launch --assets parsed_reviews,clean_reviews,enriched_reviews` succeeded on the real data, with every check passing; `dg dev` shows the six assets in two groups
+
+**Done when:** `dg dev` shows the pipeline, a run of the stages that make no
+requests succeeds with its checks passing, and the layer has tests.
+
 ## Later
 
 Designed when reached.
 
-- **M7.** Orchestration with Dagster, replacing the hand-wired `pipeline/`
 - **M8.** Dashboard over the final table (DuckDB-backed)
 - **M9.** Machine learning on the final table
 

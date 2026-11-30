@@ -181,6 +181,39 @@ published stops the run. Every price that isn't converted says why in
 Exit codes: 0 finished · 1 error. See
 [ADR 0010](docs/decisions/0010-enrich-in-polars.md).
 
+## Running with Dagster
+
+The same stages can run as Dagster assets, with the pipeline graph, run
+history, each run's numbers and report, and the table checks in a web UI.
+One-time setup keeps run history under `data/dagster/`:
+
+```bash
+mkdir -p data/dagster
+cp src/coffee_review/orchestration/dagster.yaml data/dagster/
+export DAGSTER_HOME="$PWD/data/dagster"   # in every shell that runs dg
+```
+
+Then:
+
+```bash
+uv run dg dev                       # the UI at http://localhost:3000
+uv run dg launch --assets parsed_reviews,clean_reviews,enriched_reviews
+uv run dg launch --job refresh_everything   # every stage, in order
+```
+
+- **Assets:** `raw_reviews` (scrape), `parsed_reviews`, `clean_reviews`,
+  `fx_rates`, `cpi` and `enriched_reviews`.
+- **Real requests:** `raw_reviews`, `fx_rates` and `cpi` contact
+  coffeereview.com, OpenExchangeRates (using your quota) and the BLS, as the
+  CLI commands do. So does `refresh_everything`.
+- **Scrape options:** `full` and `limit` are set in the UI's launchpad.
+- **Stops and failures:** a scrape or fx run that's stopped by the source
+  fails the Dagster run with its reason. Nothing is retried. A failed table
+  check stops the assets downstream of it.
+- **Logs:** under Dagster, each run's log is in the UI, not `data/logs/`.
+
+See [ADR 0011](docs/decisions/0011-dagster-as-a-thin-layer.md).
+
 ## Checks
 
 ```bash
