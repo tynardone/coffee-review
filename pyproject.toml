@@ -103,6 +103,9 @@ branch = true
 # These classes read their annotations at runtime, so the types they use must
 # be real imports, not TYPE_CHECKING-only ones.
 runtime-evaluated-base-classes = ["pydantic.BaseModel", "pandera.polars.DataFrameModel"]
+# Dagster reads an asset's or check's parameter types to bind resources and
+# config, so those imports must be real too.
+runtime-evaluated-decorators = ["dagster.asset", "dagster.asset_check"]
 
 [tool.importlinter]
 # The dependency rule (ADR 0002, docs/architecture.md), checked on every commit
