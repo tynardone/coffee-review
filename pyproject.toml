@@ -141,6 +141,12 @@ files = ["src", "tests"]
 exclude = ["^notebooks/"]
 
 [[tool.mypy.overrides]]
+# Dagster's types are generic in its stubs but must be written bare:
+# Dagster reads an asset's return annotation and rejects MaterializeResult[None].
+module = ["coffee_review.orchestration.*", "tests.orchestration.*"]
+disable_error_code = ["type-arg"]
+
+[[tool.mypy.overrides]]
 # marimo notebooks: cells are untyped functions; mypy leaves them alone.
 module = "notebooks.*"
 ignore_errors = true

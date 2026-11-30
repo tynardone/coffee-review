@@ -9,9 +9,7 @@ import dagster as dg
 from coffee_review.config import Settings
 
 
-# ConfigurableResource is generic in its stubs but subclassed bare, as Dagster's
-# docs do; it has no type parameters at runtime.
-class CoffeeReviewSettings(dg.ConfigurableResource):  # type: ignore[type-arg]
+class CoffeeReviewSettings(dg.ConfigurableResource):
     """Where the data folder is and how the clients reach their sources.
 
     ``get()`` loads the settings fresh on every call, from the environment and

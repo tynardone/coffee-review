@@ -30,14 +30,14 @@ def _metadata(result: EconomicRunResult) -> dict[str, dg.RawMetadataValue]:
     }
 
 
-def _materialize(result: EconomicRunResult) -> dg.MaterializeResult[None]:
+def _materialize(result: EconomicRunResult) -> dg.MaterializeResult:
     metadata = _metadata(result)
     fail_unless_finished(result.outcome, result.reason, metadata)
     return dg.MaterializeResult(metadata=metadata)
 
 
 @dg.asset(group_name="economic", kinds=KINDS)
-def fx_rates(settings: CoffeeReviewSettings) -> dg.MaterializeResult[None]:
+def fx_rates(settings: CoffeeReviewSettings) -> dg.MaterializeResult:
     """Exchange rates on the 1st of every month: the same as ``coffee-review fx``.
 
     Asks OpenExchangeRates only for days not saved yet (needs the API key, and
@@ -47,7 +47,7 @@ def fx_rates(settings: CoffeeReviewSettings) -> dg.MaterializeResult[None]:
 
 
 @dg.asset(group_name="economic", kinds=KINDS)
-def cpi(settings: CoffeeReviewSettings) -> dg.MaterializeResult[None]:
+def cpi(settings: CoffeeReviewSettings) -> dg.MaterializeResult:
     """US CPI-U by month: the same as ``coffee-review cpi``.
 
     Asks the BLS only for months not saved yet; no key needed.
