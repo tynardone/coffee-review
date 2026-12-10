@@ -31,3 +31,14 @@ jobs:
 
       - name: Test
         run: uv run pytest --cov
+
+      # The dashboard renders from synthetic gold data (no real data in CI).
+      # Nothing is published from here.
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.11.9
+
+      - name: Render the dashboard
+        run: |
+          gold_path=$(uv run python -m scripts.build_fixture_gold "$RUNNER_TEMP/gold")
+          COFFEE_REVIEW_GOLD_PATH="$gold_path" uv run quarto render dashboard
