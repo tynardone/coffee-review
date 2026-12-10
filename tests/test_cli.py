@@ -24,6 +24,7 @@ from coffee_review.pipeline.clean_report import build_clean_report
 from coffee_review.pipeline.economic import EconomicRunResult
 from coffee_review.pipeline.enrich import EnrichRunResult
 from coffee_review.pipeline.enrich_report import build_enrich_report
+from coffee_review.pipeline.gold import GoldBuildError, GoldRunResult
 from coffee_review.pipeline.parse import ParseRunResult
 from coffee_review.pipeline.parse_report import build_parse_report
 from coffee_review.pipeline.roaster_review import ApplyResult, InvalidReviewSheetError
@@ -369,6 +370,43 @@ def test_enrich_reports_and_fails_cleanly(
     assert text in result.output
 
 
+# --- gold
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "text"),
+    [
+        (None, 0, "gold: data/gold/coffee.duckdb"),
+        (
+            GoldBuildError("unique_reviews_slug failed; gold is incomplete"),
+            1,
+            "gold failed: unique_reviews_slug failed",
+        ),
+    ],
+    ids=["finished", "dbt-test-failed"],
+)
+def test_gold_reports_and_fails_cleanly(
+    error: Exception | None, code: int, text: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_gold(settings: Settings) -> GoldRunResult:
+        if error is not None:
+            raise error
+        return GoldRunResult(
+            rows={"reviews": 6, "roasters": 3, "green_reviews": 1},
+            tests_passed=22,
+            elapsed_seconds=0.1,
+            location="data/gold/coffee.duckdb",
+        )
+
+    monkeypatch.setattr(cli, "gold", fake_gold)
+    monkeypatch.setattr(cli, "configure_logging", lambda *args, **kwargs: None)
+
+    result = runner.invoke(app, ["gold"])
+
+    assert result.exit_code == code
+    assert text in result.output
+
+
 # --- fx and cpi
 
 
@@ -417,7 +455,8 @@ def test_fx_command_without_key_exits_1_with_the_message() -> None:
 
 
 @pytest.mark.parametrize(
-    "command", ["scrape", "parse", "clean", "enrich", "fx", "cpi", "roasters"]
+    "command",
+    ["scrape", "parse", "clean", "enrich", "gold", "fx", "cpi", "roasters"],
 )
 def test_every_command_in_help(command: str) -> None:
     output = runner.invoke(app, ["--help"]).output

@@ -21,6 +21,7 @@ from coffee_review.logging_setup import FILE_ONLY, configure_logging, run_log_pa
 from coffee_review.pipeline.clean import clean
 from coffee_review.pipeline.economic import cpi, fx
 from coffee_review.pipeline.enrich import enrich
+from coffee_review.pipeline.gold import gold
 from coffee_review.pipeline.parse import parse
 from coffee_review.pipeline.roaster_review import (
     InvalidReviewSheetError,
@@ -227,6 +228,30 @@ def enrich_command() -> None:
         typer.echo(f"enrich failed: {exc}", err=True)  # the terminal's one copy
         raise typer.Exit(EXIT_ERROR) from None
     typer.echo(f"report: {result.report_location}")
+
+
+@app.command("gold")
+def gold_command() -> None:
+    """Build the gold tables with dbt in data/gold/coffee.duckdb, for the dashboard.
+
+    Reads data/enriched (run enrich first) and makes no requests. Runs every
+    dbt model and test in dbt/. Exit codes: 0 finished, 1 error (no enriched
+    data, a reference year that doesn't match it, or a failed dbt test).
+    """
+    settings = get_settings()
+    configure_logging(
+        settings.log_level,
+        run_log_path(settings.data_dir, "gold", datetime.now(UTC)),
+        console=Console(stderr=True),
+    )
+    try:
+        result = gold(settings)
+    except Exception as exc:
+        logger.debug("gold failed", exc_info=True)  # full traceback, log file only
+        logger.error("gold failed: %s: %s", type(exc).__name__, exc, extra=FILE_ONLY)
+        typer.echo(f"gold failed: {exc}", err=True)  # the terminal's one copy
+        raise typer.Exit(EXIT_ERROR) from None
+    typer.echo(f"gold: {result.location}")
 
 
 roasters = typer.Typer(
