@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: enriched
+    description: The enriched layer, read in place from Parquet.
+    tables:
+      - name: roasted
+        meta:
+          external_location: "{{ var('enriched_dir') }}/roasted/reviews.parquet"
+      - name: green
+        meta:
+          external_location: "{{ var('enriched_dir') }}/green/reviews.parquet"

@@ -1,0 +1,8 @@
+# No secrets here: the gold layer is a local DuckDB file.
+coffee_review:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('COFFEE_REVIEW_GOLD_PATH', '../data/gold/coffee.duckdb') }}"
+      threads: 1

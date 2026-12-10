@@ -230,3 +230,10 @@ docs/superpowers/
 
 # Scratch notess
 NOTES.md
+
+# dbt and Quarto build output
+dbt/target/
+dbt/logs/
+dbt/.user.yml
+dashboard/_site/
+dashboard/.quarto/

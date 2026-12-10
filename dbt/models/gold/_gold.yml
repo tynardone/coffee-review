@@ -1,0 +1,135 @@
+version: 2
+
+# Shared column definitions, reused below with YAML anchors.
+anchors:
+  - &price_conversion
+    name: price_conversion
+    data_type: varchar
+    description: Why the price was or wasn't converted (converted, no_price, no_review_month, no_fx_rate, no_cpi_month).
+    data_tests:
+      - not_null
+      - accepted_values:
+          arguments:
+            values: [no_price, no_review_month, no_fx_rate, no_cpi_month, converted]
+  - &price_per_100g_real
+    name: price_per_100g_real
+    data_type: double
+    description: >-
+      Price per 100 g in US dollars of the reference year. Null when the
+      price wasn't converted, or isn't by weight (pods, capsules, fluid
+      ounces).
+    data_tests:
+      - not_null:
+          config:
+            where: "price_conversion = 'converted' and price_grams is not null"
+
+models:
+  - name: reviews
+    description: >-
+      One row per roasted-coffee review: every cleaned and enriched column
+      except the review text, with stable price names. The dashboard reads
+      this table.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: slug
+        data_type: varchar
+        description: The review's id, from its URL.
+        data_tests: [unique, not_null]
+      - {name: url, data_type: varchar, description: The review page on coffeereview.com.}
+      - {name: title, data_type: varchar, description: The coffee's name as reviewed.}
+      - {name: roaster, data_type: varchar, description: The roaster, one name per roaster.}
+      - {name: roaster_city, data_type: varchar, description: The roaster's city.}
+      - {name: roaster_region, data_type: varchar, description: The roaster's state or region.}
+      - {name: roaster_country, data_type: varchar, description: The roaster's country.}
+      - {name: review_month, data_type: date, description: The review's month (the 1st).}
+      - {name: review_year, data_type: integer, description: The review's year.}
+      - name: rating
+        data_type: smallint
+        description: The overall score, out of 100.
+        data_tests:
+          - between: {arguments: {min_value: 0, max_value: 100}}
+      - name: aroma
+        data_type: float
+        description: Aroma score, out of 10.
+        data_tests: [{between: {arguments: {min_value: 0, max_value: 10}}}]
+      - name: acidity
+        data_type: float
+        description: Acidity (or structure) score, out of 10.
+        data_tests: [{between: {arguments: {min_value: 0, max_value: 10}}}]
+      - name: body
+        data_type: float
+        description: Body score, out of 10.
+        data_tests: [{between: {arguments: {min_value: 0, max_value: 10}}}]
+      - name: flavor
+        data_type: float
+        description: Flavour score, out of 10.
+        data_tests: [{between: {arguments: {min_value: 0, max_value: 10}}}]
+      - name: aftertaste
+        data_type: float
+        description: Aftertaste score, out of 10.
+        data_tests: [{between: {arguments: {min_value: 0, max_value: 10}}}]
+      - name: with_milk
+        data_type: float
+        description: With-milk score, out of 10 (espresso reviews only).
+        data_tests: [{between: {arguments: {min_value: 0, max_value: 10}}}]
+      - {name: roast_level, data_type: varchar, description: Light to Very Dark.}
+      - {name: agtron_whole, data_type: smallint, description: Agtron reading of the whole beans.}
+      - {name: agtron_ground, data_type: smallint, description: Agtron reading of the ground coffee.}
+      - {name: agtron_swapped, data_type: boolean, description: The two Agtron readings were given the wrong way round and were swapped back.}
+      - {name: agtron_corrected, data_type: boolean, description: An Agtron reading was corrected by a cleaning rule.}
+      - {name: agtron_suspect, data_type: boolean, description: An Agtron reading is out of the plausible range; charts leave it out.}
+      - {name: origin_country, data_type: varchar, description: "Where the coffee was grown; Multiple for blends."}
+      - {name: origin_region, data_type: varchar, description: The origin as written below the country.}
+      - {name: origin_growing_region, data_type: varchar, description: A standard growing-region name, where one was found.}
+      - {name: price_amount, data_type: double, description: The price as stated.}
+      - {name: price_currency, data_type: varchar, description: The stated price's currency.}
+      - {name: price_grams, data_type: double, description: "The pack size in grams; null when the price isn't by weight."}
+      - {name: price_usd, data_type: double, description: The price in US dollars of the review month.}
+      - {name: price_usd_real, data_type: double, description: The price in US dollars of the reference year.}
+      - *price_per_100g_real
+      - {name: price_reference_year, data_type: integer, description: The year whose dollars the real prices are in.}
+      - {name: price_cpi_estimated, data_type: boolean, description: The CPI month used was estimated from its neighbours.}
+      - *price_conversion
+      - {name: sold_green, data_type: boolean, description: The coffee was also sold as green beans.}
+
+  - name: green_reviews
+    description: >-
+      One row per green-coffee review, on the same rules as reviews (no
+      review text, stable price names).
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: slug
+        data_type: varchar
+        description: The review's id, from its URL.
+        data_tests: [unique, not_null]
+      - {name: url, data_type: varchar, description: The review page on coffeereview.com.}
+      - {name: title, data_type: varchar, description: The coffee's name as reviewed.}
+      - {name: roaster, data_type: varchar, description: The importer or seller named as the roaster.}
+      - {name: review_month, data_type: date, description: The review's month (the 1st).}
+      - {name: review_year, data_type: integer, description: The review's year.}
+      - name: rating
+        data_type: smallint
+        description: The overall score, out of 100.
+        data_tests:
+          - between: {arguments: {min_value: 0, max_value: 100}}
+      - {name: origin_country, data_type: varchar, description: Where the coffee was grown.}
+      - {name: origin_region, data_type: varchar, description: The origin as written below the country.}
+      - {name: origin_growing_region, data_type: varchar, description: A standard growing-region name, where one was found.}
+      - {name: harvest_year, data_type: smallint, description: The harvest year.}
+      - {name: seller, data_type: varchar, description: Who sells the green coffee.}
+      - {name: variety, data_type: varchar, description: The coffee variety.}
+      - {name: lot_size_kg, data_type: double, description: The lot size in kilograms.}
+      - {name: processing_method, data_type: varchar, description: How the coffee was processed.}
+      - {name: price_amount, data_type: double, description: The price as stated.}
+      - {name: price_currency, data_type: varchar, description: The stated price's currency.}
+      - {name: price_grams, data_type: double, description: "The pack size in grams; null when the price isn't by weight."}
+      - {name: price_usd, data_type: double, description: The price in US dollars of the review month.}
+      - {name: price_usd_real, data_type: double, description: The price in US dollars of the reference year.}
+      - *price_per_100g_real
+      - {name: price_reference_year, data_type: integer, description: The year whose dollars the real prices are in.}
+      - {name: price_cpi_estimated, data_type: boolean, description: The CPI month used was estimated from its neighbours.}
+      - *price_conversion
