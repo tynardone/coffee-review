@@ -133,3 +133,27 @@ models:
       - {name: price_reference_year, data_type: integer, description: The year whose dollars the real prices are in.}
       - {name: price_cpi_estimated, data_type: boolean, description: The CPI month used was estimated from its neighbours.}
       - *price_conversion
+
+  - name: roasters
+    description: >-
+      One row per roaster, summarised from reviews: how many reviews, their
+      ratings and prices, and when.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: roaster
+        data_type: varchar
+        description: The roaster, one name per roaster.
+        data_tests: [unique, not_null]
+      - {name: roaster_country, data_type: varchar, description: "The roaster's country (the most common one across its reviews)."}
+      - name: reviews
+        data_type: integer
+        description: How many roasted reviews the roaster has.
+        data_tests:
+          - between: {arguments: {min_value: 1, max_value: 1000000}}
+      - {name: mean_rating, data_type: double, description: Mean overall score.}
+      - {name: median_rating, data_type: double, description: Median overall score.}
+      - {name: median_price_per_100g_real, data_type: double, description: "Median price per 100 g in reference-year dollars, over converted prices by weight."}
+      - {name: first_review_month, data_type: date, description: The roaster's first review.}
+      - {name: last_review_month, data_type: date, description: The roaster's latest review.}

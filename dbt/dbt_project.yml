@@ -13,8 +13,9 @@ vars:
   # The reference year the enriched price columns are named for
   # (COFFEE_REVIEW_ENRICH__BASE_YEAR).
   base_year: 2025
-  # Where the enriched tables are, relative to this folder unless absolute.
-  enriched_dir: ../data/enriched
+  # Where the enriched tables are. Relative paths are from the repo root,
+  # where dbt is run (`dbt build --project-dir dbt --profiles-dir dbt`).
+  enriched_dir: data/enriched
 
 models:
   coffee_review:

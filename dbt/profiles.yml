@@ -4,5 +4,5 @@ coffee_review:
   outputs:
     dev:
       type: duckdb
-      path: "{{ env_var('COFFEE_REVIEW_GOLD_PATH', '../data/gold/coffee.duckdb') }}"
+      path: "{{ env_var('COFFEE_REVIEW_GOLD_PATH', 'data/gold/coffee.duckdb') }}"
       threads: 1
