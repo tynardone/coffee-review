@@ -166,7 +166,10 @@ conversion has hand-worked tests.
 
 Designed when reached.
 
-- **M7.** Orchestration with Dagster, replacing the hand-wired `pipeline/`
+- **M7.** Orchestration with Dagster: tried, not adopted (2026-12-10). Built
+  in full on the `m7-dagster` branch, which stays on GitHub unmerged; the CLI
+  stays the way the pipeline is run. See
+  [ADR 0011](decisions/0011-not-adopting-dagster.md).
 - **M8.** Dashboard over the final table (DuckDB-backed)
   - Starting point for the design (2026-11-29): one wide gold table, not a
     star schema. Thin dimensions, one fact and about 7,000 rows mean joins

@@ -29,7 +29,7 @@ its own sake.
 | Fuzzy matching (M5) | rapidfuzz | Roaster close spellings; fast, C-backed `fuzz.ratio` |
 | Storage format | Parquet | For parsed, clean, reference, final |
 | Querying | DuckDB | Inspection now; dashboard backend later |
-| Orchestration | Dagster | After the plain pipeline works |
+| Orchestration | Dagster | After the plain pipeline works. Tried in M7, not adopted: see [0011](0011-not-adopting-dagster.md) |
 
 ## Why
 
