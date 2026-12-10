@@ -117,13 +117,22 @@ def run_gold(
     _enriched_file(enriched_dir, "green")
     _check_base_year(roasted, base_year)
     gold_path.parent.mkdir(parents=True, exist_ok=True)
+    # dbt builds into a side file, which replaces the gold file only when every
+    # model and test passed: a failed run leaves the last good gold in place,
+    # never a half-built or mixed one that the dashboard would publish.
+    building = gold_path.with_name(gold_path.name + ".building")
+    _remove(building)
     variables = {"enriched_dir": str(enriched_dir.resolve()), "base_year": base_year}
-    with tempfile.TemporaryDirectory(prefix="coffee-review-dbt-") as scratch:
-        completed = _dbt_build(project_dir, variables, gold_path, Path(scratch))
-        results = _run_results(Path(scratch) / "run_results.json")
-    failed = [r for r in results if r["status"] in {"error", "fail"}]
-    if completed.returncode != 0 or failed:
-        raise GoldBuildError(_failure_message(failed, completed.stdout))
+    try:
+        with tempfile.TemporaryDirectory(prefix="coffee-review-dbt-") as scratch:
+            completed = _dbt_build(project_dir, variables, building, Path(scratch))
+            results = _run_results(Path(scratch) / "run_results.json")
+        failed = [r for r in results if r["status"] in {"error", "fail"}]
+        if completed.returncode != 0 or failed:
+            raise GoldBuildError(_failure_message(failed, completed.stdout))
+        building.replace(gold_path)
+    finally:
+        _remove(building)
     passed = sum(
         1
         for r in results
@@ -139,6 +148,12 @@ def run_gold(
     )
     logger.info("%s · in %.0fs", result.summary(), elapsed)
     return result
+
+
+def _remove(database: Path) -> None:
+    """Delete a DuckDB file and its write-ahead log, if they exist."""
+    database.unlink(missing_ok=True)
+    database.with_name(database.name + ".wal").unlink(missing_ok=True)
 
 
 def _enriched_file(enriched_dir: Path, table: str) -> Path:

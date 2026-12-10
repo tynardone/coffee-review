@@ -139,6 +139,25 @@ def test_failed_dbt_test_names_it(tmp_path: Path) -> None:
     assert "gold is incomplete" in message
 
 
+def test_failed_build_leaves_the_earlier_gold_file(tmp_path: Path) -> None:
+    write_fixture_enriched(tmp_path)
+    build(tmp_path)
+    gold_dir = tmp_path / "gold"
+    path = tmp_path / "enriched" / "roasted" / "reviews.parquet"
+    frame = pl.read_parquet(path)
+    pl.concat([frame, frame.head(1)]).write_parquet(path)
+
+    with pytest.raises(GoldBuildError):
+        build(tmp_path)
+
+    gold_file = gold_dir / "coffee.duckdb"
+    assert query(gold_file, "select count(*) as n from reviews")["n"][0] == (
+        ROASTED_FIXTURE_ROWS
+    )
+    assert query(gold_file, "select count(*) as n from roasters")["n"][0] == 3
+    assert [p.name for p in gold_dir.iterdir()] == ["coffee.duckdb"]
+
+
 def test_summary_line() -> None:
     result = GoldRunResult(
         rows={"reviews": 9354, "roasters": 1473, "green_reviews": 110},

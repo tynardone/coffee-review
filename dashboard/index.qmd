@@ -18,6 +18,7 @@ import polars as pl
 from IPython.display import Markdown
 
 from coffee_review.dashboard import queries as q
+from coffee_review.dashboard.markdown import markdown_table
 
 con = q.connect(
     Path(os.environ.get("COFFEE_REVIEW_GOLD_PATH", "../data/gold/coffee.duckdb"))
@@ -38,25 +39,11 @@ LABELS = {
 }
 
 
-def table(frame: pl.DataFrame, headers: dict[str, str]) -> Markdown:
-    """A Markdown table of the given columns, under the given headers."""
-
-    def cell(value: object) -> str:
-        if value is None:
-            return "–"
-        if isinstance(value, float):
-            return f"{value:,.2f}"
-        return str(value).replace("|", "\\|")
-
-    lines = [
-        "| " + " | ".join(headers.values()) + " |",
-        "|" + "---|" * len(headers),
-    ]
-    lines += [
-        "| " + " | ".join(cell(row[name]) for name in headers) + " |"
-        for row in frame.iter_rows(named=True)
-    ]
-    return Markdown("\n".join(lines))
+def table(
+    frame: pl.DataFrame, headers: dict[str, str], links: dict[str, str] | None = None
+) -> Markdown:
+    """A Markdown table, scraped text escaped (coffee_review.dashboard.markdown)."""
+    return Markdown(markdown_table(frame, headers, links=links))
 
 
 def style(figure):  # noqa: ANN001, ANN201 (plotly figures are untyped)
@@ -204,21 +191,18 @@ table(
 
 ```{python}
 #| title: The most expensive coffees
-dear = q.most_expensive(con).with_columns(
-    pl.format("[{}]({})", pl.col("title").str.replace_all(r"[\[\]]", ""), "url").alias(
-        "coffee"
-    )
-)
+dear = q.most_expensive(con)
 display(
     table(
         dear,
         {
-            "coffee": "Coffee",
+            "title": "Coffee",
             "roaster": "Roaster",
             "review_year": "Year",
             "price_grams": "Pack (g)",
             "price_per_100g_real": f"Per 100 g ({year} $)",
         },
+        links={"title": "url"},
     )
 )
 Markdown(
@@ -344,7 +328,15 @@ Markdown(
 ```{python}
 #| title: Rating against price
 pairs = q.price_and_scores(con)
-style(
+
+
+def covered(columns: list[str], what: str) -> Markdown:
+    """How many reviews a scatter shows."""
+    count = pairs.select(["price_per_100g_real", *columns]).drop_nulls().height
+    return Markdown(f"{count:,} reviews with both a price and a {what}.")
+
+
+display(style(
     px.scatter(
         pairs.drop_nulls("rating"),
         x="price_per_100g_real",
@@ -353,7 +345,8 @@ style(
         opacity=0.35,
         labels={"price_per_100g_real": PRICE + ", log scale", "rating": LABELS["rating"]},
     )
-)
+))
+covered(["rating"], "rating")
 ```
 
 ```{python}
@@ -368,7 +361,7 @@ agtron_pairs = (
     .drop_nulls("value")
     .with_columns(pl.col("score").replace_strict(LABELS))
 )
-style(
+display(style(
     px.scatter(
         agtron_pairs,
         x="price_per_100g_real",
@@ -382,6 +375,13 @@ style(
             "score": "",
         },
     )
+))
+Markdown(
+    f"{pairs.select('price_per_100g_real', 'agtron_ground').drop_nulls().height:,}"
+    " reviews with both a price and a ground Agtron reading"
+    f" ({pairs.select('price_per_100g_real', 'agtron_whole').drop_nulls().height:,}"
+    f" whole bean). {suspect:,} reviews with an implausible Agtron reading are"
+    " left out."
 )
 ```
 
@@ -399,7 +399,7 @@ sub_pairs = (
     .drop_nulls("value")
     .with_columns(pl.col("score").replace_strict(LABELS))
 )
-style(
+display(style(
     px.scatter(
         sub_pairs,
         x="price_per_100g_real",
@@ -408,7 +408,14 @@ style(
         facet_col_wrap=3,
         log_x=True,
         opacity=0.3,
-        labels={"price_per_100g_real": "Price per 100 g, log", "value": "Score"},
+        labels={"price_per_100g_real": PRICE + ", log", "value": "Score"},
     )
+))
+Markdown(
+    "; ".join(
+        f"{LABELS[s]}: {pairs.select('price_per_100g_real', s).drop_nulls().height:,}"
+        for s in ("aroma", "acidity", "body", "flavor", "aftertaste", "with_milk")
+    )
+    + " reviews with both a price and a score."
 )
 ```
