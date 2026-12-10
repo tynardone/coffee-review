@@ -313,6 +313,10 @@ Every clean green column, then:
 | `price_cpi_estimated` | Boolean | no | – | The review month's CPI was estimated from the months either side (a month the BLS never published). |
 | `price_conversion` | Enum (5 values, in order) | no | – | Why the price was or wasn't converted: no_price, no_review_month, no_fx_rate, no_cpi_month, converted. |
 
+## Gold layer: `data/gold/coffee.duckdb`
+
+Tables for reading, built by dbt from the enriched layer and written by `gold` (ADR 0012): `reviews` (one row per roasted review), `roasters` (one row per roaster, summarised from `reviews`) and `green_reviews`. The review text is left out, and prices have stable names (`price_usd_real`, `price_per_100g_real`, with the year in `price_reference_year`). Every column is described, typed and tested in `dbt/models/gold/_gold.yml`.
+
 ## Lookup tables: `src/coffee_review/transforms/lookups/`
 
 Versioned with the code. A table gains a row when the clean report lists a real place, currency or unit it doesn't know.

@@ -37,6 +37,12 @@ src/coffee_review/
     lookups/           Hand-kept and generated lookup tables, versioned with code.
   pipeline/            One module per stage: wires clients + storage + parsers/transforms.
     progress.py        The progress Protocol a stage reports through (no display code).
+    gold.py            Runs dbt (dbt/) in a child process to build the gold tables.
+  dashboard/           What the public dashboard shows. Top layer, beside cli.
+    queries.py         One function per chart, over the gold tables (DuckDB → Polars).
+
+dbt/                   The dbt project: staging (ephemeral) and gold models, tests.
+dashboard/             The Quarto dashboard; it only calls coffee_review.dashboard.
 ```
 
 Every package has an `__init__.py`, including those under `tests/`. Import from
@@ -107,7 +113,8 @@ way in paths, module names and CLI commands.
 | parsed | `data/parsed/` | parse |
 | clean | `data/clean/` | clean |
 | economic | `data/economic/` | fx, cpi |
-| final | `data/final/` | enrich |
+| enriched | `data/enriched/` | enrich |
+| gold | `data/gold/` | gold (dbt) |
 
 `data/` is never committed.
 

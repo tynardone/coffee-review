@@ -14,6 +14,8 @@ as much the point as the dataset.
 4. **Economic data**: monthly exchange rates (OpenExchangeRates) and US
    CPI-U (BLS), fetched once and kept.
 5. **Enrich**: convert prices to US dollars of one reference year, and per 100 g.
+6. **Gold and dashboard**: dbt builds tables for reading; a Quarto dashboard
+   shows them.
 
 Each stage reads one data layer under `data/` and writes the next, so any stage
 can be rerun on its own. Status: see the [roadmap](docs/roadmap.md).
@@ -180,6 +182,35 @@ published stops the run. Every price that isn't converted says why in
 `price_conversion` (no price, no exchange rate, or no CPI yet for its month).
 Exit codes: 0 finished · 1 error. See
 [ADR 0010](docs/decisions/0010-enrich-in-polars.md).
+
+## Gold layer and dashboard
+
+```bash
+uv run coffee-review gold           # dbt builds data/gold/coffee.duckdb (~3 s)
+uv run quarto preview dashboard     # the dashboard, locally
+```
+
+`gold` reads the enriched tables (run `enrich` first), makes no requests,
+and runs every dbt model and test in `dbt/`. It writes three tables to
+`data/gold/coffee.duckdb`: `reviews` (one row per roasted review), `roasters`
+and `green_reviews`. Prices there have stable names (`price_usd_real`,
+`price_per_100g_real`) with the year in `price_reference_year`. The review
+text never reaches gold. Exit codes: 0 finished · 1 error (no enriched data,
+a reference year that doesn't match it, or a failed dbt test).
+
+The dashboard in `dashboard/` is a [Quarto](https://quarto.org/) document
+(install once with `brew install --cask quarto`) that reads the gold file.
+To publish it on GitHub Pages:
+
+```bash
+uv run quarto publish gh-pages dashboard
+```
+
+This renders it and pushes the site to a `gh-pages` branch. The first time,
+turn on GitHub Pages for that branch in the repository's settings. Only
+scores, prices and names are published. CI renders the dashboard from
+synthetic data and never publishes. See
+[ADR 0012](docs/decisions/0012-gold-in-dbt-and-a-quarto-dashboard.md).
 
 ## Checks
 

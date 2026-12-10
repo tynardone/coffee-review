@@ -162,6 +162,34 @@ every price in US dollars of one reference year, per 100 g. dbt moved to M8
 tables and the report, every unconverted price has a reason, and the
 conversion has hand-worked tests.
 
+## M8. Gold layer and dashboard
+
+Why: the data ends in Parquet that nobody outside the project can see. M8
+builds tables for reading with dbt on DuckDB, and a public dashboard of plain
+descriptive statistics over them
+([ADR 0012](decisions/0012-gold-in-dbt-and-a-quarto-dashboard.md)).
+
+- [x] Design written and approved (2026-12-10). One wide table, not a star
+  schema: thin dimensions, one fact and about 9,000 rows mean joins add
+  nothing. Move to a star schema when a second fact table or source shares
+  dimensions with reviews, and record that in an ADR.
+- [x] `coffee-review gold`: dbt (Core v1, dbt-duckdb) builds `reviews`,
+  `roasters` and `green_reviews` in `data/gold/coffee.duckdb`, with stable
+  price names, no review text, enforced contracts and dbt tests
+- [x] A Quarto dashboard: Overview, Origins, Roasters, Prices, Scores, Price
+  vs scores; its numbers come from tested queries
+- [x] CI builds gold from synthetic data and renders the dashboard
+- [x] First real run (2026-12-10): 9,354 reviews, 1,473 roasters, 110 green
+  reviews, 23 dbt tests passed. Price per 100 g rises with every score; the
+  strongest is the overall rating (Spearman 0.43).
+- [ ] Published on GitHub Pages
+- Not in M8: flavour notes (text-mining work of its own, from the review
+  text) and splitting blends into their origins (`review_origins`).
+
+**Done when:** `coffee-review gold` builds the three tables with every dbt
+test passing, the dashboard renders from them, and it's live on GitHub
+Pages.
+
 ## Later
 
 Designed when reached.
@@ -170,20 +198,6 @@ Designed when reached.
   in full on the `m7-dagster` branch, which stays on GitHub unmerged; the CLI
   stays the way the pipeline is run. See
   [ADR 0011](decisions/0011-not-adopting-dagster.md).
-- **M8.** Dashboard over the final table (DuckDB-backed)
-  - Starting point for the design (2026-11-29): one wide gold table, not a
-    star schema. Thin dimensions, one fact and about 7,000 rows mean joins
-    add nothing, and dashboards read one table most simply. The planned
-    tables:
-    - `reviews`: every cleaned and enriched column, with a stable price
-      column name (the reference year moves to a column of its own).
-    - Bridge tables for values that repeat within a review:
-      `review_flavour_notes(review_id, note)`, and `review_origins` once
-      blends are split.
-    - Optionally `roasters`: an aggregate of `reviews` (review count, mean
-      rating, first and last review), not a dimension the reviews depend on.
-  - Move to a star schema when a second fact table or source shares
-    dimensions with reviews; record that switch in an ADR.
 - **M9.** Machine learning on the final table
 
 ## Backlog
