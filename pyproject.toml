@@ -116,7 +116,7 @@ include_external_packages = true
 name = "The dependency rule: cli → pipeline → workers → models and config"
 type = "layers"
 layers = [
-    "coffee_review.cli",
+    "coffee_review.cli | coffee_review.dashboard",
     "coffee_review.pipeline | coffee_review.logging_setup | coffee_review.progress_display",
     "coffee_review.clients | coffee_review.storage | coffee_review.parsers | coffee_review.transforms",
     "coffee_review.models | coffee_review.config",

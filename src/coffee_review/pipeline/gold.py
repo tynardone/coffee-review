@@ -219,6 +219,6 @@ def _row_counts(gold_path: Path) -> dict[str, int]:
     with duckdb.connect(str(gold_path), read_only=True) as con:
         counts: dict[str, int] = {}
         for table in GOLD_TABLES:
-            row = con.execute(f"select count(*) from {table}").fetchone()
-            counts[table] = int(row[0]) if row else 0
+            [(count,)] = con.sql(f"select count(*) from {table}").fetchall()
+            counts[table] = int(count)
         return counts
