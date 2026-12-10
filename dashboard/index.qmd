@@ -1,0 +1,414 @@
+---
+title: "Coffee Review in numbers"
+format:
+  dashboard:
+    scrolling: true
+---
+
+```{python}
+#| include: false
+# Every number comes from coffee_review.dashboard.queries, over the gold
+# tables that `coffee-review gold` builds. COFFEE_REVIEW_GOLD_PATH points
+# elsewhere (CI renders from synthetic data).
+import os
+from pathlib import Path
+
+import plotly.express as px
+import polars as pl
+from IPython.display import Markdown
+
+from coffee_review.dashboard import queries as q
+
+con = q.connect(
+    Path(os.environ.get("COFFEE_REVIEW_GOLD_PATH", "../data/gold/coffee.duckdb"))
+)
+summary = q.overview(con)
+year = summary.reference_year
+PRICE = f"Price per 100 g ({year} US dollars)"
+LABELS = {
+    "rating": "Overall rating (out of 100)",
+    "aroma": "Aroma",
+    "acidity": "Acidity",
+    "body": "Body",
+    "flavor": "Flavour",
+    "aftertaste": "Aftertaste",
+    "with_milk": "With milk",
+    "agtron_whole": "Agtron, whole bean",
+    "agtron_ground": "Agtron, ground",
+}
+
+
+def table(frame: pl.DataFrame, headers: dict[str, str]) -> Markdown:
+    """A Markdown table of the given columns, under the given headers."""
+
+    def cell(value: object) -> str:
+        if value is None:
+            return "–"
+        if isinstance(value, float):
+            return f"{value:,.2f}"
+        return str(value).replace("|", "\\|")
+
+    lines = [
+        "| " + " | ".join(headers.values()) + " |",
+        "|" + "---|" * len(headers),
+    ]
+    lines += [
+        "| " + " | ".join(cell(row[name]) for name in headers) + " |"
+        for row in frame.iter_rows(named=True)
+    ]
+    return Markdown("\n".join(lines))
+
+
+def style(figure):  # noqa: ANN001, ANN201 (plotly figures are untyped)
+    """Plain, compact charts; facet titles show the value, not "score=…"."""
+    figure.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
+    return figure.update_layout(
+        margin={"l": 10, "r": 10, "t": 30, "b": 10},
+        template="plotly_white",
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0},
+    )
+```
+
+# Overview
+
+## Row
+
+```{python}
+#| content: valuebox
+#| title: Roasted-coffee reviews
+dict(value=f"{summary.reviews:,}", icon="cup-hot", color="primary")
+```
+
+```{python}
+#| content: valuebox
+#| title: Roasters
+dict(value=f"{summary.roasters:,}", icon="shop")
+```
+
+```{python}
+#| content: valuebox
+#| title: Origin countries
+dict(value=f"{summary.countries:,}", icon="globe-americas")
+```
+
+```{python}
+#| content: valuebox
+#| title: Years covered
+dict(value=f"{summary.first_year}–{summary.last_year}", icon="calendar3")
+```
+
+## Row
+
+```{python}
+#| title: Roasted-coffee reviews per year
+style(
+    px.bar(
+        q.reviews_per_year(con),
+        x="review_year",
+        y="reviews",
+        labels={"review_year": "Year", "reviews": "Reviews"},
+    )
+)
+```
+
+```{python}
+#| title: About the data
+Markdown(
+    f"Every roasted-coffee review on coffeereview.com up to"
+    f" {summary.latest_month:%B %Y}. There are also"
+    f" {summary.green_reviews:,} green-coffee reviews, which aren't charted"
+    f" here. Prices are per 100 g in {year} US dollars: converted from the"
+    " stated currency on the review's month, then adjusted for US inflation"
+    " (CPI-U)."
+)
+```
+
+# Origins
+
+## Row
+
+```{python}
+#| title: Origin countries with the most reviews
+origins = q.top_origins(con)
+style(
+    px.bar(
+        origins.reverse(),
+        x="reviews",
+        y="origin_country",
+        orientation="h",
+        hover_data=["median_rating", "median_price_per_100g"],
+        labels={
+            "reviews": "Reviews",
+            "origin_country": "",
+            "median_rating": "Median rating",
+            "median_price_per_100g": f"Median {PRICE.lower()}",
+        },
+    )
+)
+```
+
+```{python}
+#| title: By country
+unplaced = q.unplaced_origins(con)
+display(
+    table(
+        origins,
+        {
+            "origin_country": "Country",
+            "reviews": "Reviews",
+            "median_rating": "Median rating",
+            "median_price_per_100g": f"Median price per 100 g ({year} $)",
+        },
+    )
+)
+Markdown(
+    f"Not shown: {unplaced['Multiple']:,} blends of several origins and"
+    f" {unplaced['unknown']:,} reviews whose origin isn't known."
+)
+```
+
+# Roasters
+
+## Row
+
+```{python}
+#| title: Roasters with the most reviews
+roasters = q.top_roasters(con)
+style(
+    px.bar(
+        roasters.reverse(),
+        x="reviews",
+        y="roaster",
+        orientation="h",
+        labels={"reviews": "Reviews", "roaster": ""},
+    )
+)
+```
+
+```{python}
+#| title: Their scores and prices
+table(
+    roasters,
+    {
+        "roaster": "Roaster",
+        "reviews": "Reviews",
+        "mean_rating": "Mean rating",
+        "median_price_per_100g_real": f"Median price per 100 g ({year} $)",
+    },
+)
+```
+
+# Prices
+
+## Row
+
+```{python}
+#| title: The most expensive coffees
+dear = q.most_expensive(con).with_columns(
+    pl.format("[{}]({})", pl.col("title").str.replace_all(r"[\[\]]", ""), "url").alias(
+        "coffee"
+    )
+)
+display(
+    table(
+        dear,
+        {
+            "coffee": "Coffee",
+            "roaster": "Roaster",
+            "review_year": "Year",
+            "price_grams": "Pack (g)",
+            "price_per_100g_real": f"Per 100 g ({year} $)",
+        },
+    )
+)
+Markdown(
+    "Ranked by price per 100 g. Small sample packs (often 20 g of a rare"
+    " lot) rank high because the price is for very little coffee."
+)
+```
+
+## Row
+
+```{python}
+#| title: Median price per 100 g by year
+by_year = q.median_price_by_year(con)
+style(
+    px.line(
+        by_year,
+        x="review_year",
+        y="median_price_per_100g",
+        markers=True,
+        hover_data=["reviews"],
+        labels={
+            "review_year": "Year",
+            "median_price_per_100g": PRICE,
+            "reviews": "Priced reviews",
+        },
+    )
+)
+```
+
+# Scores
+
+```{python}
+#| include: false
+values = q.score_values(con)
+suspect = q.suspect_agtron_count(con)
+
+
+def histogram(score: str):  # noqa: ANN201
+    data = values.filter(pl.col("score") == score)
+    figure = px.histogram(data, x="value", labels={"value": LABELS[score]})
+    figure.update_yaxes(title="Reviews")
+    return style(figure)
+
+
+def covers(score: str) -> str:
+    count = values.filter(pl.col("score") == score).height
+    return f"{LABELS[score]}: {count:,} reviews"
+```
+
+## Row
+
+```{python}
+#| title: Overall rating
+display(histogram("rating"))
+Markdown(covers("rating"))
+```
+
+```{python}
+#| title: Agtron roast readings
+agtron = values.filter(pl.col("score").is_in(["agtron_whole", "agtron_ground"]))
+display(
+    style(
+        px.histogram(
+            agtron.with_columns(pl.col("score").replace_strict(LABELS)),
+            x="value",
+            color="score",
+            barmode="overlay",
+            labels={"value": "Agtron reading (lower is darker)", "score": ""},
+        ).update_yaxes(title="Reviews")
+    )
+)
+Markdown(
+    f"{suspect:,} reviews with an implausible Agtron reading are left out."
+)
+```
+
+## Row
+
+```{python}
+#| title: Sub-scores (out of 10)
+subs = values.filter(
+    pl.col("score").is_in(["aroma", "acidity", "body", "flavor", "aftertaste"])
+).with_columns(pl.col("score").replace_strict(LABELS))
+display(
+    style(
+        px.histogram(
+            subs,
+            x="value",
+            facet_col="score",
+            facet_col_wrap=5,
+            labels={"value": "Score"},
+        ).update_yaxes(title="")
+    )
+)
+Markdown(
+    "; ".join(covers(s) for s in ("aroma", "acidity", "body", "flavor", "aftertaste"))
+    + ". Missing scores are left out."
+)
+```
+
+# Price vs scores
+
+## Row
+
+```{python}
+#| title: How each score moves with price (Spearman correlation)
+corr = q.correlations(con).with_columns(pl.col("score").replace_strict(LABELS))
+display(
+    table(
+        corr,
+        {"score": "Score", "spearman": "Spearman", "reviews": "Reviews"},
+    )
+)
+Markdown(
+    "Spearman compares ranks, so it isn't thrown by the few very expensive"
+    " coffees or by ratings bunching between 88 and 96. 1 means the dearer"
+    " the coffee, the higher the score, every time; 0 means no relation."
+)
+```
+
+## Row
+
+```{python}
+#| title: Rating against price
+pairs = q.price_and_scores(con)
+style(
+    px.scatter(
+        pairs.drop_nulls("rating"),
+        x="price_per_100g_real",
+        y="rating",
+        log_x=True,
+        opacity=0.35,
+        labels={"price_per_100g_real": PRICE + ", log scale", "rating": LABELS["rating"]},
+    )
+)
+```
+
+```{python}
+#| title: Agtron readings against price
+agtron_pairs = (
+    pairs.unpivot(
+        on=["agtron_whole", "agtron_ground"],
+        index="price_per_100g_real",
+        variable_name="score",
+        value_name="value",
+    )
+    .drop_nulls("value")
+    .with_columns(pl.col("score").replace_strict(LABELS))
+)
+style(
+    px.scatter(
+        agtron_pairs,
+        x="price_per_100g_real",
+        y="value",
+        color="score",
+        log_x=True,
+        opacity=0.3,
+        labels={
+            "price_per_100g_real": PRICE + ", log scale",
+            "value": "Agtron reading (lower is darker)",
+            "score": "",
+        },
+    )
+)
+```
+
+## Row
+
+```{python}
+#| title: Sub-scores against price
+sub_pairs = (
+    pairs.unpivot(
+        on=["aroma", "acidity", "body", "flavor", "aftertaste", "with_milk"],
+        index="price_per_100g_real",
+        variable_name="score",
+        value_name="value",
+    )
+    .drop_nulls("value")
+    .with_columns(pl.col("score").replace_strict(LABELS))
+)
+style(
+    px.scatter(
+        sub_pairs,
+        x="price_per_100g_real",
+        y="value",
+        facet_col="score",
+        facet_col_wrap=3,
+        log_x=True,
+        opacity=0.3,
+        labels={"price_per_100g_real": "Price per 100 g, log", "value": "Score"},
+    )
+)
+```

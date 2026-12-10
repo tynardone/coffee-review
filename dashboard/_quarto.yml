@@ -1,0 +1,18 @@
+# The public dashboard (ADR 0012). Render with `uv run quarto render dashboard`
+# after `uv run coffee-review gold`; publish with
+# `uv run quarto publish gh-pages dashboard`.
+project:
+  type: website
+  output-dir: _site
+
+website:
+  title: "Coffee Review in numbers"
+  page-footer:
+    center: >-
+      Data: [coffeereview.com](https://www.coffeereview.com/). This dashboard
+      shows scores, prices and names only, never the reviews' text. Built
+      with [coffee-review](https://github.com/tynardone/coffee-review).
+
+execute:
+  echo: false
+  warning: false
