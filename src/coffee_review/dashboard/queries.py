@@ -43,6 +43,7 @@ BLEND = "Multiple"
 MIN_YEAR_REVIEWS = 50  # a year with fewer reviews isn't charted on its own
 TOP_RATING = 93  # "rated 93 or higher"
 MIN_PRICED_AT_RATING = 20  # a rating needs this many priced reviews to chart
+MIN_ROASTER_REVIEWS = 10  # a roaster needs this many reviews to be ranked
 PAIR_TOP = 50  # keyword pairs are looked for among this many commonest keywords
 PAIR_MIN_BOTH = 20  # and must be found together in at least this many reviews
 
@@ -50,6 +51,18 @@ PAIR_MIN_BOTH = 20  # and must be found together in at least this many reviews
 PRICED = "price_conversion = 'converted' and price_per_100g_real is not null"
 # An origin that's a country (not unknown, not a blend).
 PLACED = f"origin_country is not null and origin_country <> '{BLEND}'"
+
+# Ratings rose over the years, so groups are compared on each review's rating
+# minus the mean rating of its review year (rated reviews with a year only).
+_ABOVE_YEAR = """
+    above_year as (
+        select
+            slug,
+            rating - avg(rating) over (partition by review_year) as above
+        from reviews
+        where rating is not null and review_year is not null
+    )
+"""
 
 
 @dataclass(frozen=True)
@@ -171,6 +184,76 @@ def top_roasters(con: duckdb.DuckDBPyConnection, n: int = 20) -> pl.DataFrame:
         from roasters
         order by reviews desc, roaster
         limit {int(n)}
+        """,
+    )
+
+
+def roaster_standouts(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    min_reviews: int = MIN_ROASTER_REVIEWS,
+    n: int = 20,
+) -> pl.DataFrame:
+    """Roasters whose coffees score most above their review year's average.
+
+    Among roasters with at least ``min_reviews`` rated reviews. Columns:
+    ``roaster, reviews, above_year, median_rating, top_share`` (share rated
+    ``TOP_RATING`` or higher), highest ``above_year`` first.
+    """
+    return _frame(
+        con,
+        f"""
+        with {_ABOVE_YEAR}
+        select
+            r.roaster,
+            count(*)::integer as reviews,
+            avg(a.above)::double as above_year,
+            median(r.rating)::double as median_rating,
+            (count(*) filter (where r.rating >= {TOP_RATING}) / count(*))::double
+                as top_share
+        from reviews r
+        join above_year a using (slug)
+        group by r.roaster
+        having count(*) >= {int(min_reviews)}
+        order by above_year desc, r.roaster
+        limit {int(n)}
+        """,
+    )
+
+
+def roaster_countries_by_year(
+    con: duckdb.DuckDBPyConnection, *, top: int = 4
+) -> pl.DataFrame:
+    """Reviews by year and roaster country.
+
+    The ``top`` roaster countries by review count keep their names; the
+    others are ``Elsewhere`` and a missing country is ``Unknown``. Columns:
+    ``review_year, roaster_country, reviews``.
+    """
+    return _frame(
+        con,
+        f"""
+        with ranked as (
+            select roaster_country
+            from reviews
+            where roaster_country is not null
+            group by roaster_country
+            order by count(*) desc, roaster_country
+            limit {int(top)}
+        )
+        select
+            r.review_year,
+            case
+                when r.roaster_country is null then 'Unknown'
+                when r.roaster_country in (select roaster_country from ranked)
+                    then r.roaster_country
+                else 'Elsewhere'
+            end as roaster_country,
+            count(*)::integer as reviews
+        from reviews r
+        where r.review_year is not null
+        group by all
+        order by r.review_year, roaster_country
         """,
     )
 

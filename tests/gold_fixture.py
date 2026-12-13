@@ -84,6 +84,7 @@ ROASTED: list[dict[str, object]] = [
         "slug": "f",
         "roaster": "C Roaster",
         "roast_level": "Light",
+        "roaster_country": "Taiwan",
         "review_month": date(2021, 6, 1),
         "rating": 88,
         "agtron_ground": 689,

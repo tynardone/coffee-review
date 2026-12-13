@@ -29,6 +29,8 @@ from coffee_review.dashboard.queries import (
     rating_by_year,
     reviews_per_year,
     roast_values,
+    roaster_countries_by_year,
+    roaster_standouts,
     score_values,
     suspect_agtron_count,
     top_origins,
@@ -349,3 +351,28 @@ def test_roast_values(con: duckdb.DuckDBPyConnection) -> None:
     assert light["agtron_ground"].to_list() == [None]  # f's reading is suspect
     assert frame.filter(pl.col("roast_level") == "Dark")["rating"].to_list() == [90]
     assert set(frame["roast_level"]) <= set(ROAST_LEVELS)
+
+
+def test_roaster_standouts(con: duckdb.DuckDBPyConnection) -> None:
+    # Points above the year's average: a 0, d 0, e 0 (2020: 93); b +4,
+    # c -1, f -3 (2021: 91).
+    rows = roaster_standouts(con, min_reviews=1).rows(named=True)
+
+    assert [r["roaster"] for r in rows] == ["A Roaster", "B Roaster", "C Roaster"]
+    assert [r["above_year"] for r in rows] == pytest.approx([2.0, -1 / 3, -3.0])
+    assert rows[0]["median_rating"] == 94.0
+    assert rows[1]["top_share"] == pytest.approx(2 / 3)
+    assert roaster_standouts(con, min_reviews=2)["roaster"].to_list() == [
+        "A Roaster",
+        "B Roaster",
+    ]
+
+
+def test_roaster_countries_by_year(con: duckdb.DuckDBPyConnection) -> None:
+    frame = roaster_countries_by_year(con, top=1)
+
+    assert frame.sort("review_year", "roaster_country").rows() == [
+        (2020, "United States", 3),
+        (2021, "Elsewhere", 1),
+        (2021, "United States", 2),
+    ]

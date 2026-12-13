@@ -202,6 +202,96 @@ table(
 )
 ```
 
+## Row
+
+```{python}
+#| include: false
+standouts = q.roaster_standouts(con)
+NO_STANDOUTS = Markdown(
+    f"No roaster has {q.MIN_ROASTER_REVIEWS} or more rated reviews."
+)
+```
+
+```{python}
+#| title: Roasters that beat their year
+if standouts.is_empty():
+    shown = NO_STANDOUTS
+else:
+    display(style(
+        px.bar(
+            standouts.reverse(),
+            x="above_year",
+            y="roaster",
+            orientation="h",
+            hover_data=["reviews", "median_rating", "top_share"],
+            labels={
+                "above_year": "Points above the year's average",
+                "roaster": "",
+                "reviews": "Rated reviews",
+                "median_rating": "Median rating",
+                "top_share": f"Share rated {q.TOP_RATING}+",
+            },
+        )
+        .update_yaxes(dtick=1, automargin=False)
+    ).update_layout(
+        height=22 * standouts.height + 80,
+        margin={"l": 8 * standouts["roaster"].str.len_chars().max() + 20},
+    ))
+    shown = Markdown(
+        "Ratings rose over the years, so each review counts as its rating minus"
+        " the average rating of its year; a roaster's figure is the average of"
+        f" those. Roasters with at least {q.MIN_ROASTER_REVIEWS} rated reviews."
+    )
+shown
+```
+
+```{python}
+#| title: Their numbers
+if standouts.is_empty():
+    shown = NO_STANDOUTS
+else:
+    shown = table(
+        standouts,
+        {
+            "roaster": "Roaster",
+            "reviews": "Rated reviews",
+            "above_year": "Points above the year's average",
+            "median_rating": "Median rating",
+            "top_share": f"Share rated {q.TOP_RATING}+",
+        },
+        decimals={"above_year": 1},
+    )
+shown
+```
+
+## Row
+
+```{python}
+#| title: Where the roasters are, by year
+countries = q.roaster_countries_by_year(con)
+if countries.is_empty():
+    shown = Markdown("No reviews with a year.")
+else:
+    display(style(
+        px.bar(
+            countries,
+            x="review_year",
+            y="reviews",
+            color="roaster_country",
+            labels={
+                "review_year": "Year",
+                "reviews": "Reviews",
+                "roaster_country": "",
+            },
+        )
+    ))
+    shown = Markdown(
+        "Reviews by where the roaster is based. The four countries with the most"
+        " reviews are named; the rest are grouped as Elsewhere."
+    )
+shown
+```
+
 # Prices
 
 ## Row
