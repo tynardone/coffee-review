@@ -443,6 +443,47 @@ Markdown(
 )
 ```
 
+## Row
+
+```{python}
+#| include: false
+roasts = q.roast_values(con)
+ROAST_ORDER = {"roast_level": list(q.ROAST_LEVELS)}
+unroasted = summary.reviews - roasts.height
+
+
+def by_roast(column: str, label: str):  # noqa: ANN201 (plotly figures are untyped)
+    """A box per roast level, or a line saying there's nothing to draw."""
+    data = roasts.drop_nulls(column)
+    if data.is_empty():
+        return Markdown("No reviews with both a roast level and this score.")
+    display(style(
+        px.box(
+            data,
+            x="roast_level",
+            y=column,
+            category_orders=ROAST_ORDER,
+            labels={"roast_level": "Roast level", column: label},
+        )
+    ))
+    return Markdown(
+        f"{data.height:,} reviews. Left out: {unroasted:,} with no roast level."
+    )
+```
+
+```{python}
+#| title: Rating by roast level
+by_roast("rating", LABELS["rating"])
+```
+
+```{python}
+#| title: Ground Agtron by roast level
+display(by_roast("agtron_ground", "Agtron, ground (lower is darker)"))
+Markdown(
+    f"{suspect:,} reviews with an implausible Agtron reading are left out."
+)
+```
+
 # Price vs scores
 
 ## Row

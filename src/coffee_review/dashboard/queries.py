@@ -36,6 +36,7 @@ SCORES = (
     "agtron_ground",
 )
 AGTRON = ("agtron_whole", "agtron_ground")
+ROAST_LEVELS = ("Light", "Medium-Light", "Medium", "Medium-Dark", "Dark", "Very Dark")
 BLEND = "Multiple"
 
 # Thresholds the charts use; captions read these rather than repeat them.
@@ -327,6 +328,26 @@ def price_and_scores(con: duckdb.DuckDBPyConnection) -> pl.DataFrame:
     return _frame(
         con,
         f"select price_per_100g_real, {_score_columns()} from reviews where {PRICED}",
+    )
+
+
+def roast_values(con: duckdb.DuckDBPyConnection) -> pl.DataFrame:
+    """Rating and ground Agtron of every review with a roast level.
+
+    Columns: ``roast_level, rating, agtron_ground``; ``agtron_ground`` is
+    null when missing or suspect, ``rating`` when missing.
+    """
+    return _frame(
+        con,
+        """
+        select
+            roast_level,
+            rating::double as rating,
+            case when agtron_suspect then null else agtron_ground end::double
+                as agtron_ground
+        from reviews
+        where roast_level is not null
+        """,
     )
 
 

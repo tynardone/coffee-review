@@ -4,7 +4,8 @@ No real reviews: every row is made up from the enriched contract tests' row,
 changed just enough to cover what gold and the dashboard must handle: two
 years, three roasters, a null origin and ``Multiple``, a review with no
 price, a pod (converted, but no per-100 g price), a 20 g sample that tops
-the price ranking, a suspect Agtron reading and missing sub-scores.
+the price ranking, a suspect Agtron reading, missing sub-scores, and three roast levels
+(one missing).
 """
 
 from __future__ import annotations
@@ -50,6 +51,7 @@ ROASTED: list[dict[str, object]] = [
         "slug": "c",
         "title": "C Geisha Sample",
         "roaster": "B Roaster",
+        "roast_level": "Dark",
         "review_month": date(2021, 9, 1),
         "rating": 90,
         "origin_country": "Colombia",
@@ -61,6 +63,7 @@ ROASTED: list[dict[str, object]] = [
     {
         "slug": "d",
         "roaster": "B Roaster",
+        "roast_level": None,
         "origin_country": None,
         "origin_region": None,
         "origin_growing_region": None,
@@ -80,6 +83,7 @@ ROASTED: list[dict[str, object]] = [
     {
         "slug": "f",
         "roaster": "C Roaster",
+        "roast_level": "Light",
         "review_month": date(2021, 6, 1),
         "rating": 88,
         "agtron_ground": 689,

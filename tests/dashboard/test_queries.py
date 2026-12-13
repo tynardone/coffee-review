@@ -9,6 +9,7 @@ import polars as pl
 import pytest
 
 from coffee_review.dashboard.queries import (
+    ROAST_LEVELS,
     SCORES,
     Overview,
     best_value,
@@ -27,6 +28,7 @@ from coffee_review.dashboard.queries import (
     price_by_rating,
     rating_by_year,
     reviews_per_year,
+    roast_values,
     score_values,
     suspect_agtron_count,
     top_origins,
@@ -337,3 +339,13 @@ def test_price_by_rating(con: duckdb.DuckDBPyConnection) -> None:
     assert frame["median_price"].to_list() == [12.0, 2000.0, 7.35, 40.0]
     assert frame["priced"].to_list() == [1, 1, 1, 1]
     assert price_by_rating(con, min_priced=2).is_empty()
+
+
+def test_roast_values(con: duckdb.DuckDBPyConnection) -> None:
+    frame = roast_values(con)
+
+    assert frame.height == 5  # d has no roast level
+    light = frame.filter(pl.col("roast_level") == "Light")
+    assert light["agtron_ground"].to_list() == [None]  # f's reading is suspect
+    assert frame.filter(pl.col("roast_level") == "Dark")["rating"].to_list() == [90]
+    assert set(frame["roast_level"]) <= set(ROAST_LEVELS)
