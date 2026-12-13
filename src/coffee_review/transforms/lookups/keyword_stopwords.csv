@@ -50,3 +50,99 @@ martin,a person's given name
 acidity,names a part of the cup being described
 espresso,names how the coffee was tested
 roasted,true of every coffee reviewed
+milk,part of how coffees are reviewed
+three part milk,part of how coffees are reviewed
+center,part of how coffees are reviewed
+roast,part of how coffees are reviewed
+shot,part of how coffees are reviewed
+straight shot,part of how coffees are reviewed
+straight,part of how coffees are reviewed
+drinker,part of how coffees are reviewed
+aficionado,part of how coffees are reviewed
+beverage,part of how coffees are reviewed
+format,part of how coffees are reviewed
+cappuccino,part of how coffees are reviewed
+example,part of how coffees are reviewed
+version,part of how coffees are reviewed
+choice,part of how coffees are reviewed
+range,part of how coffees are reviewed
+variation,part of how coffees are reviewed
+owner,"the roaster's business, not the coffee"
+interested,"the roaster's business, not the coffee"
+wholesale,"the roaster's business, not the coffee"
+retail,"the roaster's business, not the coffee"
+retailer,"the roaster's business, not the coffee"
+roastery,"the roaster's business, not the coffee"
+cafe,"the roaster's business, not the coffee"
+café,"the roaster's business, not the coffee"
+shop,"the roaster's business, not the coffee"
+available,"the roaster's business, not the coffee"
+order,"the roaster's business, not the coffee"
+email,"the roaster's business, not the coffee"
+info,"the roaster's business, not the coffee"
+motto,"the roaster's business, not the coffee"
+vision,"the roaster's business, not the coffee"
+jbc coffee roaster vision,"the roaster's business, not the coffee"
+mission,"the roaster's business, not the coffee"
+commitment,"the roaster's business, not the coffee"
+specialty coffee roaster,"the roaster's business, not the coffee"
+specialty roaster,"the roaster's business, not the coffee"
+nano roaster,"the roaster's business, not the coffee"
+artisan,"the roaster's business, not the coffee"
+craft,"the roaster's business, not the coffee"
+craft roast coffee,"the roaster's business, not the coffee"
+batch,"the roaster's business, not the coffee"
+small batch,"the roaster's business, not the coffee"
+member,"the roaster's business, not the coffee"
+name,"the roaster's business, not the coffee"
+system,"the roaster's business, not the coffee"
+list,"the roaster's business, not the coffee"
+coffee review list,"the roaster's business, not the coffee"
+top 30 coffee,"the roaster's business, not the coffee"
+rating,"the roaster's business, not the coffee"
+report,"the roaster's business, not the coffee"
+award,"the roaster's business, not the coffee"
+arabica,true of nearly every coffee reviewed
+bean,true of nearly every coffee reviewed
+skin,boilerplate explaining a processing method
+fruit skin,boilerplate explaining a processing method
+pulp,boilerplate explaining a processing method
+flesh,boilerplate explaining a processing method
+fruit flesh,boilerplate explaining a processing method
+whole fruit,boilerplate explaining a processing method
+coffee fruit,boilerplate explaining a processing method
+tree,boilerplate explaining a processing method
+natural method,boilerplate explaining a processing method
+wash method,boilerplate explaining a processing method
+traditional wash method,boilerplate explaining a processing method
+wet or washed method,boilerplate explaining a processing method
+wet process or wash coffee,boilerplate explaining a processing method
+wet,boilerplate explaining a processing method
+process,boilerplate explaining a processing method
+price,boilerplate about prices paid to farmers
+premium,boilerplate about prices paid to farmers
+substantial premium,boilerplate about prices paid to farmers
+fair or economically sustainable price,boilerplate about prices paid to farmers
+great,generic praise or filler
+unique,generic praise or filler
+exceptional,generic praise or filler
+exceptional coffee,generic praise or filler
+fine coffee,generic praise or filler
+fine quality coffee,generic praise or filler
+fine,generic praise or filler
+quality,generic praise or filler
+distinguished,generic praise or filler
+good and most unique coffee,generic praise or filler
+world most elegant and distinctive coffee,generic praise or filler
+one,generic praise or filler
+first,generic praise or filler
+year,generic praise or filler
+way,generic praise or filler
+area,generic praise or filler
+case,generic praise or filler
+style,generic praise or filler
+top,generic praise or filler
+large,generic praise or filler
+bit,generic praise or filler
+particular,generic praise or filler
+slight,generic praise or filler

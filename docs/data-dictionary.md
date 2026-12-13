@@ -395,7 +395,7 @@ Hand-kept: symbols whose currency depends on the roaster's country (`$`, `¥`, `
 | `roaster_country` | The roaster's country, or `*` for anywhere else. |
 | `currency` | The ISO 4217 code it means there. |
 
-### `keyword_stopwords.csv` (51 rows)
+### `keyword_stopwords.csv` (147 rows)
 
 Keywords that say nothing about a coffee (`coffee`, `cup`, `note`); the keywords stage never counts them. Hand-kept: add a word when it shows up as noise in the keywords report.
 
