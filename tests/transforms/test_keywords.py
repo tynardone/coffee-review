@@ -10,7 +10,12 @@ import polars as pl
 import pytest
 import spacy
 
-from coffee_review.transforms.keywords import extract_keywords, keep_common, strip_links
+from coffee_review.transforms.keywords import (
+    extract_keywords,
+    keep_common,
+    settle_names,
+    strip_links,
+)
 from coffee_review.transforms.lookup_tables import (
     load_keyword_stopwords,
 )
@@ -242,3 +247,52 @@ def test_lookup_lists_are_lower_case_without_duplicates() -> None:
         words = [row["keyword"] for row in rows]
         assert len(words) == len(set(words)), name
         assert all(word == word.lower().strip() and word for word in words), name
+
+
+def test_settle_names_keeps_words_mostly_counted_elsewhere() -> None:
+    rows = pl.DataFrame(
+        {
+            "slug": ["a", "b", "c", "d", "e", "f"],
+            "field": ["blind_assessment"] * 6,
+            "keyword": ["apricot", "apricot", "apricot", "ken", "ken", "apricot"],
+            "kind": ["noun"] * 6,
+            "drop_reason": [None, None, "person", "person", "person", "negated"],
+        }
+    )
+
+    out = reasons_by_slug(settle_names(rows))
+
+    assert out == {
+        "a": None,
+        "b": None,
+        "c": None,
+        "d": "person",
+        "e": "person",
+        "f": "negated",
+    }
+
+
+def test_settle_names_drops_a_name_everywhere() -> None:
+    rows = pl.DataFrame(
+        {
+            "slug": ["a", "b", "c"],
+            "field": ["notes"] * 3,
+            "keyword": ["perry"] * 3,
+            "kind": ["noun"] * 3,
+            "drop_reason": [None, "person", "person"],
+        }
+    )
+
+    assert reasons_by_slug(settle_names(rows)) == {
+        "a": "person",
+        "b": "person",
+        "c": "person",
+    }
+
+
+def reasons_by_slug(frame: pl.DataFrame) -> dict[str, str | None]:
+    return dict(zip(frame["slug"], frame["drop_reason"], strict=True))
+
+
+def test_proper_nouns_ending_in_us_keep_their_ending(nlp: Language) -> None:
+    assert "narcissus" in keywords(found(nlp, "Narcissus and Plums."))

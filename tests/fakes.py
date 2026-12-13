@@ -18,6 +18,7 @@ from coffee_review.models.common import require_slug
 from coffee_review.models.scrape import ManifestRecord
 from coffee_review.storage.clean_store import CleanLayerMissingError
 from coffee_review.storage.enriched_store import EnrichedLayerMissingError
+from coffee_review.storage.keywords_store import KeywordsLayerMissingError
 from coffee_review.storage.parsed_store import ParsedLayerMissingError, reviews_frame
 from coffee_review.storage.raw_store import PageNotFoundError
 
@@ -273,6 +274,30 @@ class InMemoryEnrichedStore:
             msg = "no enriched data in memory: run enrich first"
             raise EnrichedLayerMissingError(msg)
         return self.tables[table]
+
+    def report_location(self) -> str:
+        return "in memory"
+
+    def close(self) -> None:
+        pass
+
+
+class InMemoryKeywordsStore:
+    """A KeywordsStore that keeps the last write in memory."""
+
+    def __init__(self) -> None:
+        self.table: pl.DataFrame | None = None
+        self.report_markdown = ""
+
+    def write(self, keywords: pl.DataFrame, report_markdown: str) -> None:
+        self.table = keywords
+        self.report_markdown = report_markdown
+
+    def read_table(self) -> pl.DataFrame:
+        if self.table is None:
+            msg = "no keyword data in memory: run keywords first"
+            raise KeywordsLayerMissingError(msg)
+        return self.table
 
     def report_location(self) -> str:
         return "in memory"

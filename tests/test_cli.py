@@ -25,13 +25,19 @@ from coffee_review.pipeline.economic import EconomicRunResult
 from coffee_review.pipeline.enrich import EnrichRunResult
 from coffee_review.pipeline.enrich_report import build_enrich_report
 from coffee_review.pipeline.gold import GoldBuildError, GoldRunResult
+from coffee_review.pipeline.keywords import KeywordsRunResult
+from coffee_review.pipeline.keywords_report import build_keywords_report
 from coffee_review.pipeline.parse import ParseRunResult
 from coffee_review.pipeline.parse_report import build_parse_report
 from coffee_review.pipeline.roaster_review import ApplyResult, InvalidReviewSheetError
 from coffee_review.progress_display import RichRunProgress
-from coffee_review.storage.clean_store import UnreadableReviewSheetError
+from coffee_review.storage.clean_store import (
+    CleanLayerMissingError,
+    UnreadableReviewSheetError,
+)
 from coffee_review.storage.parsed_store import ParsedLayerMissingError
 from coffee_review.storage.raw_store import ManifestSchemaError
+from coffee_review.transforms.keywords import KEYWORD_SCHEMA
 from coffee_review.transforms.price_in_usd import IncompleteBaseYearError
 from tests.models.test_enriched_contract import enriched
 
@@ -370,6 +376,43 @@ def test_enrich_reports_and_fails_cleanly(
     assert text in result.output
 
 
+# --- keywords
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "text"),
+    [
+        (None, 0, "report: data/keywords/report.md"),
+        (
+            CleanLayerMissingError("no clean data at data/clean: run clean first"),
+            1,
+            "keywords failed: no clean data at data/clean: run clean first",
+        ),
+    ],
+    ids=["finished", "no-clean-data"],
+)
+def test_keywords_reports_and_fails_cleanly(
+    error: Exception | None, code: int, text: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_keywords(settings: Settings, *, progress: object) -> KeywordsRunResult:
+        if error is not None:
+            raise error
+        found = pl.DataFrame(schema=KEYWORD_SCHEMA)
+        return KeywordsRunResult(
+            report=build_keywords_report(found, reviews=0, min_reviews=20),
+            elapsed_seconds=0.1,
+            report_location="data/keywords/report.md",
+        )
+
+    monkeypatch.setattr(cli, "keywords", fake_keywords)
+    monkeypatch.setattr(cli, "configure_logging", lambda *args, **kwargs: None)
+
+    result = runner.invoke(app, ["keywords"])
+
+    assert result.exit_code == code
+    assert text in result.output
+
+
 # --- gold
 
 
@@ -456,7 +499,7 @@ def test_fx_command_without_key_exits_1_with_the_message() -> None:
 
 @pytest.mark.parametrize(
     "command",
-    ["scrape", "parse", "clean", "enrich", "gold", "fx", "cpi", "roasters"],
+    ["scrape", "parse", "clean", "enrich", "keywords", "gold", "fx", "cpi", "roasters"],
 )
 def test_every_command_in_help(command: str) -> None:
     output = runner.invoke(app, ["--help"]).output

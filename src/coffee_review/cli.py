@@ -22,6 +22,7 @@ from coffee_review.pipeline.clean import clean
 from coffee_review.pipeline.economic import cpi, fx
 from coffee_review.pipeline.enrich import enrich
 from coffee_review.pipeline.gold import gold
+from coffee_review.pipeline.keywords import keywords
 from coffee_review.pipeline.parse import parse
 from coffee_review.pipeline.roaster_review import (
     InvalidReviewSheetError,
@@ -226,6 +227,35 @@ def enrich_command() -> None:
         logger.debug("enrich failed", exc_info=True)  # full traceback, log file only
         logger.error("enrich failed: %s: %s", type(exc).__name__, exc, extra=FILE_ONLY)
         typer.echo(f"enrich failed: {exc}", err=True)  # the terminal's one copy
+        raise typer.Exit(EXIT_ERROR) from None
+    typer.echo(f"report: {result.report_location}")
+
+
+@app.command("keywords")
+def keywords_command() -> None:
+    """Find keywords in the roasted reviews' text, in data/keywords, with a report.
+
+    Reads data/clean (run clean first) and makes no requests. A keyword is
+    kept if it's in at least COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS reviews
+    (default 20). Exit codes: 0 finished, 1 error (no clean data yet, or the
+    table breaking its contract).
+    """
+    settings = get_settings()
+    console = Console(stderr=True)
+    configure_logging(
+        settings.log_level,
+        run_log_path(settings.data_dir, "keywords", datetime.now(UTC)),
+        console=console,
+    )
+    progress = RichRunProgress(console, label="finding keywords", outcomes=("text",))
+    try:
+        result = keywords(settings, progress=progress)
+    except Exception as exc:
+        logger.debug("keywords failed", exc_info=True)  # full traceback, log file only
+        logger.error(
+            "keywords failed: %s: %s", type(exc).__name__, exc, extra=FILE_ONLY
+        )
+        typer.echo(f"keywords failed: {exc}", err=True)  # the terminal's one copy
         raise typer.Exit(EXIT_ERROR) from None
     typer.echo(f"report: {result.report_location}")
 

@@ -123,6 +123,29 @@ def extract_keywords(
     )
 
 
+def settle_names(found: pl.DataFrame) -> pl.DataFrame:
+    """Decide, across all reviews, whether each person-tagged keyword is a name.
+
+    The name recogniser tags common words as people now and then ("Raspberry"
+    at the start of a sentence). A keyword tagged as a person in fewer reviews
+    than it's counted in is a word: those mentions count. Otherwise it's a
+    name: every mention of it, tagged or not, becomes ``person``, so a name
+    the recogniser missed once isn't published from that review.
+    """
+    person = pl.col("drop_reason") == "person"
+    as_person = pl.col("slug").filter(person).n_unique().over("keyword")
+    counted = pl.col("slug").filter(pl.col("drop_reason").is_null()).n_unique()
+    is_name = (as_person > 0) & (as_person >= counted.over("keyword"))
+    return found.with_columns(
+        pl.when(person & ~is_name)
+        .then(pl.lit(None, pl.String))
+        .when(pl.col("drop_reason").is_null() & is_name)
+        .then(pl.lit("person"))
+        .otherwise(pl.col("drop_reason"))
+        .alias("drop_reason")
+    )
+
+
 def keep_common(found: pl.DataFrame, min_reviews: int) -> pl.DataFrame:
     """``found`` with ``drop_reason = "rare"`` on counted keywords in too few reviews.
 
@@ -220,6 +243,8 @@ def _lemmatiser(nlp: Language) -> Callable[[Token], str]:
 
     @cache
     def as_noun(word: str) -> str:
+        if word.endswith("us"):  # "narcissus" isn't a plural
+            return word
         doc = lemmatizer(Doc(nlp.vocab, words=[word], pos=["NOUN"]))
         return doc[0].lemma_.lower() or word
 
