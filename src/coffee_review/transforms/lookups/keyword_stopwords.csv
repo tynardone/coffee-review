@@ -1,0 +1,31 @@
+keyword,reason
+aroma,names a part of the cup being described
+aftertaste,names a part of the cup being described
+body,names a part of the cup being described
+character,says nothing about the coffee
+coffee,every review is about coffee
+cup,says nothing about the coffee
+detail,says nothing about the coffee
+finish,names a part of the cup being described
+flavor,names a part of the cup being described
+hint,filler before a descriptor
+impression,says nothing about the coffee
+information,retail boilerplate
+lot,says nothing about the coffee
+more,says nothing about the coffee
+mouthfeel,names a part of the cup being described
+note,filler before a descriptor
+other,says nothing about the coffee
+overall,says nothing about the coffee
+profile,says nothing about the coffee
+review,says nothing about the coffee
+roaster,says nothing about the coffee
+same,says nothing about the coffee
+structure,says nothing about the coffee
+suggestion,filler before a descriptor
+taste,names a part of the cup being described
+this,says nothing about the coffee
+tone,filler before a descriptor
+touch,filler before a descriptor
+undertone,filler before a descriptor
+visit,retail boilerplate

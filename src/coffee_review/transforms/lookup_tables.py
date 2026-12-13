@@ -207,3 +207,20 @@ def _read_csv(name: str) -> list[dict[str, str]]:
         .read_text(encoding="utf-8")
     )
     return list(csv.DictReader(text.splitlines()))
+
+
+def load_keyword_stopwords() -> frozenset[str]:
+    """Keywords that say nothing about a coffee, from ``keyword_stopwords.csv``."""
+    return frozenset(
+        row["keyword"].strip().lower() for row in _read_csv("keyword_stopwords.csv")
+    )
+
+
+def load_allowed_names() -> frozenset[str]:
+    """Keywords the name recogniser tags as people that aren't (varieties, places).
+
+    From ``keyword_allowed_names.csv``.
+    """
+    return frozenset(
+        row["keyword"].strip().lower() for row in _read_csv("keyword_allowed_names.csv")
+    )
