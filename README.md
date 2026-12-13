@@ -203,11 +203,14 @@ The dashboard in `dashboard/` is a [Quarto](https://quarto.org/) document
 To publish it on GitHub Pages:
 
 ```bash
-uv run quarto publish gh-pages dashboard
+PRE_COMMIT_ALLOW_NO_CONFIG=1 uv run quarto publish gh-pages dashboard
 ```
 
-This renders it and pushes the site to a `gh-pages` branch. The first time,
-turn on GitHub Pages for that branch in the repository's settings. Only
+This renders it and pushes the site to the `gh-pages` branch, live at
+<https://tynardone.github.io/coffee-review/>. The variable lets the commit
+to `gh-pages` through: that branch has no pre-commit config, and the hook
+would refuse it. Unset `COFFEE_REVIEW_GOLD_PATH` first, or the site is built
+from whatever gold file it names. Only
 scores, prices and names are published. CI renders the dashboard from
 synthetic data and never publishes. See
 [ADR 0012](docs/decisions/0012-gold-in-dbt-and-a-quarto-dashboard.md).

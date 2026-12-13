@@ -182,7 +182,8 @@ descriptive statistics over them
 - [x] First real run (2026-12-10): 9,354 reviews, 1,473 roasters, 110 green
   reviews, 23 dbt tests passed. Price per 100 g rises with every score; the
   strongest is the overall rating (Spearman 0.43).
-- [ ] Published on GitHub Pages
+- [x] Published on GitHub Pages (2026-12-12):
+  <https://tynardone.github.io/coffee-review/>
 - Not in M8: flavour notes (text-mining work of its own, from the review
   text) and splitting blends into their origins (`review_origins`).
 
