@@ -913,3 +913,55 @@ rating_price("blind_assessment")
 #| title: Rating and price, notes
 rating_price("notes")
 ```
+
+## Row {.tabset}
+
+```{python}
+def rating_lift(field: str):  # noqa: ANN201 (plotly figures are untyped)
+    """Keywords whose reviews score most above or below their year's average."""
+    lift = q.keyword_rating_lift(con, field)
+    if lift.is_empty():
+        return Markdown(
+            f"No keyword in the {FIELDS[field].lower()} is found in"
+            f" {q.MIN_LIFT_REVIEWS} or more rated reviews."
+        )
+    display(style(
+        px.bar(
+            lift.reverse(),
+            x="above_year",
+            y="keyword",
+            orientation="h",
+            color=lift.reverse()["above_year"] > 0,
+            color_discrete_map={True: "#3b7a57", False: "#b5523b"},
+            hover_data=["reviews"],
+            labels={
+                "above_year": "Points above the year's average",
+                "keyword": "",
+                "reviews": "Rated reviews",
+            },
+        )
+        .update_yaxes(dtick=1, automargin=False)
+        .update_layout(showlegend=False)
+    ).update_layout(
+        height=22 * lift.height + 80,
+        margin={"l": 8 * lift["keyword"].str.len_chars().max() + 20},
+    ))
+    return Markdown(
+        "Ratings rose over the years, so each review counts as its rating minus"
+        " the average rating of its year; a keyword's figure is the average over"
+        f" the reviews with it. Keywords in at least {q.MIN_LIFT_REVIEWS} rated"
+        " reviews: the highest and lowest. The bottom line is left out because"
+        " it states the verdict the rating already gives. Plain descriptions,"
+        " not tests of significance."
+    )
+```
+
+```{python}
+#| title: Keywords and rating, tasting note
+rating_lift("blind_assessment")
+```
+
+```{python}
+#| title: Keywords and rating, notes
+rating_lift("notes")
+```

@@ -17,6 +17,7 @@ from coffee_review.dashboard.queries import (
     correlations,
     keyword_min_reviews,
     keyword_pairs,
+    keyword_rating_lift,
     keyword_rating_price,
     keyword_share,
     keyword_share_by_year,
@@ -387,3 +388,33 @@ def test_origin_map(con: duckdb.DuckDBPyConnection) -> None:
     assert rows["Ethiopia"]["reviews"] == 2
     assert rows["Ethiopia"]["median_rating"] == 90.5
     assert rows["Ethiopia"]["median_price_per_100g"] == pytest.approx(9.675)
+
+
+def test_keyword_rating_lift(con: duckdb.DuckDBPyConnection) -> None:
+    # Points above the year's average: a 0, b +4, c -1, f -3.
+    frame = keyword_rating_lift(con, "blind_assessment", min_reviews=2)
+
+    assert frame["keyword"].to_list() == [
+        "juicy",
+        "blood orange",
+        "orange",
+        "chocolate",
+    ]
+    assert frame["above_year"].to_list() == pytest.approx([2.0, 1.5, 1.5, 0.0])
+    assert frame["reviews"].to_list() == [2, 2, 2, 4]
+
+
+def test_keyword_rating_lift_highest_and_lowest(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    frame = keyword_rating_lift(con, "blind_assessment", min_reviews=2, n=1)
+
+    assert frame["keyword"].to_list() == ["juicy", "chocolate"]
+
+
+def test_keyword_rating_lift_needs_enough_reviews(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    assert keyword_rating_lift(con, "notes", min_reviews=5).is_empty()
+    with pytest.raises(ValueError, match="unknown keyword field"):
+        keyword_rating_lift(con, "title")

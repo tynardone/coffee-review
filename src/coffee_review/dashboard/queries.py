@@ -46,6 +46,7 @@ MIN_YEAR_REVIEWS = 50  # a year with fewer reviews isn't charted on its own
 TOP_RATING = 93  # "rated 93 or higher"
 MIN_PRICED_AT_RATING = 20  # a rating needs this many priced reviews to chart
 MIN_ROASTER_REVIEWS = 10  # a roaster needs this many reviews to be ranked
+MIN_LIFT_REVIEWS = 100  # a keyword needs this many rated reviews to be ranked
 PAIR_TOP = 50  # keyword pairs are looked for among this many commonest keywords
 PAIR_MIN_BOTH = 20  # and must be found together in at least this many reviews
 
@@ -696,6 +697,53 @@ def keyword_rating_price(
         from marked
         group by keyword, reviews
         order by reviews desc, keyword
+        """,
+    )
+
+
+def keyword_rating_lift(
+    con: duckdb.DuckDBPyConnection,
+    field: str,
+    *,
+    min_reviews: int = MIN_LIFT_REVIEWS,
+    n: int = 10,
+) -> pl.DataFrame:
+    """Keywords whose reviews score most above, and most below, their year's average.
+
+    Among keywords in ``field`` found in at least ``min_reviews`` rated
+    reviews with a year: the ``n`` highest and the ``n`` lowest (no keyword
+    twice). Returns ``keyword, reviews, above_year``, highest first.
+    """
+    return _frame(
+        con,
+        f"""
+        with {_ABOVE_YEAR},
+        found as (
+            select distinct slug, keyword
+            from review_keywords
+            where field = '{_field(field)}'
+        ),
+        lift as (
+            select
+                f.keyword,
+                count(*)::integer as reviews,
+                avg(a.above)::double as above_year
+            from found f
+            join above_year a using (slug)
+            group by f.keyword
+            having count(*) >= {int(min_reviews)}
+        ),
+        ranked as (
+            select
+                *,
+                row_number() over (order by above_year desc, keyword) as high,
+                row_number() over (order by above_year, keyword desc) as low
+            from lift
+        )
+        select keyword, reviews, above_year
+        from ranked
+        where high <= {int(n)} or low <= {int(n)}
+        order by above_year desc, keyword
         """,
     )
 
