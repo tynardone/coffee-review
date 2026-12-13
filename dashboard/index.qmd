@@ -133,13 +133,23 @@ Markdown(
 
 ```{python}
 # The finder filters in the reader's browser (Observable JS). Its rows are
-# names, scores and prices only: never review text. (Not include: false,
-# which would drop the data ojs_define writes into the page; in the
-# sidebar its empty output takes no card.)
-ojs_define(
-    coffees=q.finder_rows(con).to_dicts(),
-    roast_levels=list(q.ROAST_LEVELS),
-    price_year=year,
+# names, scores and prices only: never review text. Written like Quarto's
+# ojs_define but escaped, so a scraped title can't close the script tag.
+# (Not include: false, which would drop it from the page; in the sidebar
+# its empty output takes no card.)
+from IPython.display import HTML
+
+from coffee_review.dashboard.ojs import ojs_define_script
+
+display(
+    HTML(
+        ojs_define_script(
+            coffees=q.finder_rows(con).to_dicts(),
+            roast_levels=list(q.ROAST_LEVELS),
+            price_year=year,
+        )
+    ),
+    metadata={"ojs_define": True},
 )
 ```
 
@@ -190,7 +200,7 @@ viewof toYear = Inputs.range(yearExtent, {label: "To year", step: 1, value: year
 
 ```{ojs}
 //| title: Coffees
-md`${filtered.length.toLocaleString()} of ${coffees.length.toLocaleString()} coffees. Prices are per 100 g in ${price_year} US dollars; a dash means not known.`
+md`${filtered.length.toLocaleString()} of ${coffees.length.toLocaleString()} coffees. Prices are per 100 g in ${price_year} US dollars; a blank cell means not known.`
 Inputs.table(filtered, {
   columns: [
     "title", "roaster", "roaster_country", "origin_country", "roast_level",
@@ -210,9 +220,10 @@ Inputs.table(filtered, {
   format: {
     title: (title, i, data) =>
       htl.html`<a href=${data[i].url} target="_blank" rel="noopener">${title}</a>`,
-    review_year: y => (y === null ? "–" : String(y)),
-    price_grams: g => (g === null ? "–" : g.toLocaleString()),
-    price_per_100g: p => (p === null ? "–" : p.toFixed(2))
+    // Inputs.table leaves null cells blank without calling these.
+    review_year: y => String(y),
+    price_grams: g => g.toLocaleString(),
+    price_per_100g: p => p.toFixed(2)
   },
   sort: "rating",
   reverse: true,
@@ -510,8 +521,9 @@ else:
     )
     shown = Markdown(
         f"The cheapest per 100 g of the coffees rated {q.TOP_RATING} or higher"
-        f" and reviewed {value['review_year'].min()}–{summary.last_year}"
-        f" (the latest five years), in {year} US dollars."
+        " and reviewed"
+        f" {summary.last_year - q.BEST_VALUE_YEARS + 1}–{summary.last_year}"
+        f" (the latest {q.BEST_VALUE_YEARS} years), in {year} US dollars."
     )
 shown
 ```

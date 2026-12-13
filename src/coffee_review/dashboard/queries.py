@@ -44,6 +44,7 @@ BLEND = "Multiple"
 # Thresholds the charts use; captions read these rather than repeat them.
 MIN_YEAR_REVIEWS = 50  # a year with fewer reviews isn't charted on its own
 TOP_RATING = 93  # "rated 93 or higher"
+BEST_VALUE_YEARS = 5  # best value looks at the latest this many review years
 MIN_PRICED_AT_RATING = 20  # a rating needs this many priced reviews to chart
 MIN_ROASTER_REVIEWS = 10  # a roaster needs this many reviews to be ranked
 MIN_LIFT_REVIEWS = 100  # a keyword needs this many rated reviews to be ranked
@@ -382,7 +383,7 @@ def best_value(
     con: duckdb.DuckDBPyConnection,
     *,
     min_rating: int = TOP_RATING,
-    years: int = 5,
+    years: int = BEST_VALUE_YEARS,
     n: int = 25,
 ) -> pl.DataFrame:
     """The cheapest coffees per 100 g rated ``min_rating`` or higher, lately.
