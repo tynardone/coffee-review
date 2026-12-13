@@ -267,6 +267,67 @@ def histogram(score: str):  # noqa: ANN201
 def covers(score: str) -> str:
     count = values.filter(pl.col("score") == score).height
     return f"{LABELS[score]}: {count:,} reviews"
+
+
+trend = q.rating_by_year(con)
+NO_TREND = Markdown(
+    f"Not enough reviews: no year has {q.MIN_YEAR_REVIEWS} or more."
+)
+```
+
+## Row
+
+```{python}
+#| title: Average rating by year
+if trend.is_empty():
+    shown = NO_TREND
+else:
+    display(style(
+        px.line(
+            trend,
+            x="review_year",
+            y="mean_rating",
+            markers=True,
+            hover_data=["reviews"],
+            labels={
+                "review_year": "Year",
+                "mean_rating": "Average rating",
+                "reviews": "Rated reviews",
+            },
+        )
+    ))
+    shown = Markdown(
+        f"{trend['reviews'].sum():,} rated reviews over {trend.height} years,"
+        f" {trend['review_year'].min()}–{trend['review_year'].max()}. Years"
+        f" with fewer than {q.MIN_YEAR_REVIEWS} reviews are left out."
+    )
+shown
+```
+
+```{python}
+#| title: Share rated 93 or higher, by year
+if trend.is_empty():
+    shown = NO_TREND
+else:
+    display(style(
+        px.line(
+            trend,
+            x="review_year",
+            y="top_share",
+            markers=True,
+            hover_data=["reviews"],
+            labels={
+                "review_year": "Year",
+                "top_share": f"Rated {q.TOP_RATING} or higher",
+                "reviews": "Rated reviews",
+            },
+        ).update_yaxes(tickformat=".0%")
+    ))
+    shown = Markdown(
+        "Ratings have risen over the years. That may be partly a change in"
+        " which coffees get reviewed, not only in how they're scored."
+    )
+shown
 ```
 
 ## Row

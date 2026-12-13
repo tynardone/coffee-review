@@ -40,6 +40,7 @@ BLEND = "Multiple"
 
 # Thresholds the charts use; captions read these rather than repeat them.
 MIN_YEAR_REVIEWS = 50  # a year with fewer reviews isn't charted on its own
+TOP_RATING = 93  # "rated 93 or higher"
 PAIR_TOP = 50  # keyword pairs are looked for among this many commonest keywords
 PAIR_MIN_BOTH = 20  # and must be found together in at least this many reviews
 
@@ -205,6 +206,33 @@ def median_price_by_year(con: duckdb.DuckDBPyConnection) -> pl.DataFrame:
         from reviews
         where {PRICED}
         group by review_year
+        order by review_year
+        """,
+    )
+
+
+def rating_by_year(
+    con: duckdb.DuckDBPyConnection, *, min_year_reviews: int = MIN_YEAR_REVIEWS
+) -> pl.DataFrame:
+    """Average rating, and the share rated ``TOP_RATING`` or higher, by year.
+
+    Returns ``review_year, reviews, mean_rating, top_share``: ``reviews``
+    counts the year's rated reviews. Years with fewer than
+    ``min_year_reviews`` of them are left out.
+    """
+    return _frame(
+        con,
+        f"""
+        select
+            review_year,
+            count(*)::integer as reviews,
+            avg(rating)::double as mean_rating,
+            (count(*) filter (where rating >= {TOP_RATING}) / count(*))::double
+                as top_share
+        from reviews
+        where rating is not null and review_year is not null
+        group by review_year
+        having count(*) >= {int(min_year_reviews)}
         order by review_year
         """,
     )

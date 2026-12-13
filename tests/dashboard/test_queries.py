@@ -23,6 +23,7 @@ from coffee_review.dashboard.queries import (
     most_expensive,
     overview,
     price_and_scores,
+    rating_by_year,
     reviews_per_year,
     score_values,
     suspect_agtron_count,
@@ -293,3 +294,23 @@ def test_keyword_pairs_skip_words_of_one_phrase() -> None:
 
     found = {(a, b): both for a, b, both, _ in pairs.iter_rows()}
     assert found[("black", "cherry")] == 1  # only y: in x they're one phrase
+
+
+def test_rating_by_year(con: duckdb.DuckDBPyConnection) -> None:
+    rows = rating_by_year(con, min_year_reviews=1).rows(named=True)
+
+    assert rows == [
+        {"review_year": 2020, "reviews": 3, "mean_rating": 93.0, "top_share": 1.0},
+        {
+            "review_year": 2021,
+            "reviews": 3,
+            "mean_rating": 91.0,
+            "top_share": pytest.approx(1 / 3),
+        },
+    ]
+
+
+def test_rating_by_year_leaves_out_small_years(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    assert rating_by_year(con, min_year_reviews=4).is_empty()
