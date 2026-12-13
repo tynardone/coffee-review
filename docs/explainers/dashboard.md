@@ -33,6 +33,15 @@ Two files in `dashboard/`:
   - Headings make the layout: `# Keywords` is a page in the top bar,
     `## Row` is a row of cards, and `## Row {.tabset}` shows that row's cards
     as tabs. A cell's `#| title:` line is its card's title.
+  - The **Find a coffee** page is different: its filtering runs in the
+    reader's browser. A Python cell passes the finder's rows (names, scores
+    and prices, never review text) to the page with `ojs_define`, and
+    ` ```{ojs} ` cells ([Observable JS](https://quarto.org/docs/interactive/ojs/))
+    draw the sidebar's inputs and the table, re-filtering on every change.
+    The rows are embedded in `index.html`, which is why the page is larger
+    than the others. That data cell can't be `include: false` (which drops
+    what `ojs_define` writes), so it sits in the sidebar, where its empty
+    output takes no card.
 - **`_quarto.yml`**: the project settings: a website built into `_site/`,
   its title and footer, and `echo: false` so the code itself isn't shown.
 
@@ -52,7 +61,7 @@ serves the page locally and re-renders when you save):
    folder of styles and scripts.
 
 The site holds only what the cells output: counts, medians, keywords,
-charts. The gold file and the review text never leave your machine.
+charts, and the finder's rows. The gold file and the review text never leave your machine.
 
 ## Publishing
 

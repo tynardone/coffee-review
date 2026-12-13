@@ -15,6 +15,7 @@ from coffee_review.dashboard.queries import (
     best_value,
     connect,
     correlations,
+    finder_rows,
     keyword_min_reviews,
     keyword_pairs,
     keyword_rating_lift,
@@ -418,3 +419,31 @@ def test_keyword_rating_lift_needs_enough_reviews(
     assert keyword_rating_lift(con, "notes", min_reviews=5).is_empty()
     with pytest.raises(ValueError, match="unknown keyword field"):
         keyword_rating_lift(con, "title")
+
+
+def test_finder_rows(con: duckdb.DuckDBPyConnection) -> None:
+    frame = finder_rows(con)
+
+    assert frame.columns == [
+        "title",
+        "url",
+        "roaster",
+        "roaster_country",
+        "origin_country",
+        "roast_level",
+        "review_year",
+        "rating",
+        "price_grams",
+        "price_per_100g",
+    ]
+    assert frame.height == 6
+    assert frame["rating"].to_list() == [95, 93, 93, 93, 90, 88]
+    assert frame["price_per_100g"].null_count() == 2  # d unpriced, e a pod
+    colombia = frame.filter(pl.col("origin_country") == "Colombia")
+    assert colombia["price_per_100g"].item() == 2000.0
+
+
+def test_finder_rows_hold_no_review_text(con: duckdb.DuckDBPyConnection) -> None:
+    text = {"blind_assessment", "notes", "bottom_line"}
+
+    assert not text & set(finder_rows(con).columns)

@@ -283,6 +283,36 @@ def roaster_countries_by_year(
     )
 
 
+def finder_rows(con: duckdb.DuckDBPyConnection) -> pl.DataFrame:
+    """Every roasted review for the coffee finder: names, scores and prices only.
+
+    This is embedded whole in the public page, so it never holds review
+    text. Columns: ``title, url, roaster, roaster_country, origin_country,
+    roast_level, review_year, rating, price_grams, price_per_100g``
+    (``price_per_100g`` rounded to cents, null unless the price is on the
+    per-100 g scale). Highest rating first, then newest, then title.
+    """
+    return _frame(
+        con,
+        f"""
+        select
+            title,
+            url,
+            roaster,
+            roaster_country,
+            origin_country,
+            roast_level,
+            review_year,
+            rating,
+            price_grams,
+            case when {PRICED} then round(price_per_100g_real, 2) end::double
+                as price_per_100g
+        from reviews
+        order by rating desc nulls last, review_year desc, title, slug
+        """,
+    )
+
+
 def most_expensive(con: duckdb.DuckDBPyConnection, n: int = 25) -> pl.DataFrame:
     """The ``n`` dearest coffees per 100 g, ranked raw (small samples included).
 

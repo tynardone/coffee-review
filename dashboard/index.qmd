@@ -127,6 +127,100 @@ Markdown(
 )
 ```
 
+# Find a coffee
+
+## {.sidebar}
+
+```{python}
+# The finder filters in the reader's browser (Observable JS). Its rows are
+# names, scores and prices only: never review text. (Not include: false,
+# which would drop the data ojs_define writes into the page; in the
+# sidebar its empty output takes no card.)
+ojs_define(
+    coffees=q.finder_rows(con).to_dicts(),
+    roast_levels=list(q.ROAST_LEVELS),
+    price_year=year,
+)
+```
+
+```{ojs}
+//| output: false
+ratings = coffees.map(d => d.rating).filter(r => r !== null)
+ratingExtent = [Math.min(...ratings), Math.max(...ratings)]
+years = coffees.map(d => d.review_year).filter(y => y !== null)
+yearExtent = [Math.min(...years), Math.max(...years)]
+origins = Array.from(
+  new Set(coffees.map(d => d.origin_country).filter(o => o !== null && o !== "Multiple"))
+).sort()
+NO_PRICE_LIMIT = 100
+filtered = searched.filter(d =>
+  (origin === "Any" || d.origin_country === origin) &&
+  (roast === "Any" || d.roast_level === roast) &&
+  (d.rating === null ? minRating <= ratingExtent[0] : d.rating >= minRating) &&
+  (d.price_per_100g === null
+    ? withoutPrice
+    : maxPrice >= NO_PRICE_LIMIT || d.price_per_100g <= maxPrice) &&
+  (d.review_year === null
+    ? fromYear <= yearExtent[0] && toYear >= yearExtent[1]
+    : d.review_year >= fromYear && d.review_year <= toYear)
+)
+```
+
+```{ojs}
+viewof searched = Inputs.search(coffees, {
+  label: "Search",
+  placeholder: "Coffee or roaster",
+  columns: ["title", "roaster"]
+})
+viewof origin = Inputs.select(["Any", ...origins], {label: "Origin"})
+viewof roast = Inputs.select(["Any", ...roast_levels], {label: "Roast"})
+viewof minRating = Inputs.range(ratingExtent, {
+  label: "Rating at least", step: 1, value: ratingExtent[0]
+})
+viewof maxPrice = Inputs.range([1, NO_PRICE_LIMIT], {
+  label: `Price per 100 g at most (${price_year} $; ${NO_PRICE_LIMIT} = no limit)`,
+  step: 1, value: NO_PRICE_LIMIT
+})
+viewof withoutPrice = Inputs.toggle({label: "Include coffees with no price", value: true})
+viewof fromYear = Inputs.range(yearExtent, {label: "From year", step: 1, value: yearExtent[0]})
+viewof toYear = Inputs.range(yearExtent, {label: "To year", step: 1, value: yearExtent[1]})
+```
+
+## Row
+
+```{ojs}
+//| title: Coffees
+md`${filtered.length.toLocaleString()} of ${coffees.length.toLocaleString()} coffees. Prices are per 100 g in ${price_year} US dollars; a dash means not known.`
+Inputs.table(filtered, {
+  columns: [
+    "title", "roaster", "roaster_country", "origin_country", "roast_level",
+    "review_year", "rating", "price_grams", "price_per_100g"
+  ],
+  header: {
+    title: "Coffee",
+    roaster: "Roaster",
+    roaster_country: "Roaster's country",
+    origin_country: "Origin",
+    roast_level: "Roast",
+    review_year: "Year",
+    rating: "Rating",
+    price_grams: "Pack (g)",
+    price_per_100g: "Per 100 g ($)"
+  },
+  format: {
+    title: (title, i, data) =>
+      htl.html`<a href=${data[i].url} target="_blank" rel="noopener">${title}</a>`,
+    review_year: y => (y === null ? "–" : String(y)),
+    price_grams: g => (g === null ? "–" : g.toLocaleString()),
+    price_per_100g: p => (p === null ? "–" : p.toFixed(2))
+  },
+  sort: "rating",
+  reverse: true,
+  rows: 25,
+  layout: "auto"
+})
+```
+
 # Origins
 
 ## Row
