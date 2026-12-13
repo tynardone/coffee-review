@@ -292,8 +292,15 @@ else:
                 "median_rating": "Median rating",
                 "median_price_per_100g": f"Median {PRICE.lower()}",
             },
-        ).update_geos(showframe=False)
-    ).update_layout(height=450))
+        ).update_geos(
+            showframe=False,
+            projection_rotation={"lon": 0, "lat": 0},
+            center={"lon": 0, "lat": 10},
+        )
+    ).update_layout(
+        height=450,
+        coloraxis_colorbar={"title": {"text": "Reviews", "side": "right"}},
+    ))
 off_map = mapped.filter(pl.col("iso3").is_null())
 Markdown(
     f"{drawn['reviews'].sum():,} reviews from {drawn.height} countries."

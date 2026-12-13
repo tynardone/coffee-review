@@ -221,6 +221,40 @@ as the base for price prediction, clustering and statistics
 **Done when:** `coffee-review keywords` and `gold` build `review_keywords`
 with every test passing, and the Keywords page is live.
 
+## M10. Dashboard additions
+
+Why: the dashboard described the data but answered few of the questions a
+reader brings to it: has scoring changed, where are good cheap coffees, do
+light roasts score higher, which roasters stand out, and "find me a coffee".
+All from the gold tables as they are; no pipeline change.
+
+- [x] Design written and approved (2026-12-13). Roasters and keywords are
+  compared on points above their review year's average, because ratings
+  rose over the years; every threshold is a named constant the captions read
+- [x] Score trend: average rating and share rated 93+ by year
+- [x] Find a coffee: every roasted review in one table, filtered in the
+  browser (Observable JS); names, scores and prices only
+- [x] Best value (rated 93+, latest five years, cheapest per 100 g) and the
+  median price at each rating
+- [x] Rating and ground Agtron by roast level
+- [x] Roasters that beat their year, and where roasters are, by year
+- [x] Origins map (`countries.csv` gains ISO-3 codes); Hawaii and Saint
+  Helena have no code and are named in the caption
+- [x] Keywords that go with higher or lower ratings (tasting note, notes)
+- [x] Small fixes: build date, thresholds in captions, lift to one place,
+  caption wording, a test with a keyword in every review
+- [x] First real render (2026-12-13): the average rating rose from 79.9
+  (1997) to 94.0 (2026), and the share rated 93+ from 1% to 87%. Medium-Light
+  roasts have the highest median rating (94), Very Dark the lowest (86).
+  Terroir Coffee stands out most (+3.0 points over 66 reviews). The
+  tasting-note keywords with the highest ratings are passionfruit,
+  frankincense and star jasmine; the lowest are pod and capsule words
+  (keurig, device, ounce). The page is 10.6 MB (2.4 MB compressed); the
+  finder's rows are 3.0 MB of it (0.3 MB compressed).
+- [ ] Published on GitHub Pages
+
+**Done when:** every addition is on the live site with the tests passing.
+
 ## Later
 
 Designed when reached, each from the keywords and the gold tables.
