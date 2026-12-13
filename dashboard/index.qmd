@@ -419,3 +419,147 @@ Markdown(
     + " reviews with both a price and a score."
 )
 ```
+
+# Keywords
+
+```{python}
+FIELDS = {"blind_assessment": "Tasting note", "notes": "Notes", "bottom_line": "Bottom line"}
+covered = q.keywords_covered(con)
+
+
+def keyword_bars(field: str):  # noqa: ANN201 (plotly figures are untyped)
+    """The commonest keywords in one field, or a line saying there are none."""
+    share = q.keyword_share(con, field)
+    if share.is_empty():
+        return Markdown("No keywords in this field.")
+    display(style(
+        px.bar(
+            share.reverse(),
+            x="share",
+            y="keyword",
+            orientation="h",
+            hover_data=["reviews"],
+            labels={"share": "Share of reviews", "keyword": "", "reviews": "Reviews"},
+        ).update_xaxes(tickformat=".0%")
+    ))
+    return Markdown(
+        f"Share of all {summary.reviews:,} roasted reviews whose"
+        f" {FIELDS[field].lower()} has the keyword. Keywords are found by a"
+        " language parser (spaCy); people's names are left out."
+    )
+```
+
+## Row {.tabset}
+
+```{python}
+#| title: Tasting note
+keyword_bars("blind_assessment")
+```
+
+```{python}
+#| title: Notes
+keyword_bars("notes")
+```
+
+```{python}
+#| title: Bottom line
+keyword_bars("bottom_line")
+```
+
+```{python}
+#| title: About the keywords
+Markdown(
+    f"{covered:,} of {summary.reviews:,} roasted reviews have at least one"
+    " keyword. A keyword is a noun phrase (\"dark chocolate\"), a noun"
+    " (\"cedar\") or a describing word (\"juicy\"), in its dictionary form."
+    " Keywords said only in the negative (\"no bitterness\") don't count, nor"
+    " do words found in fewer than 20 reviews. The tasting note is the"
+    " review's description of the cup; the notes describe the coffee's origin,"
+    " processing and roaster. Only keywords are published, never the review"
+    " text."
+)
+```
+
+## Row
+
+```{python}
+#| title: The five commonest tasting-note keywords, by year
+top_five = q.keyword_share(con, "blind_assessment", n=5)["keyword"].to_list()
+by_year = q.keyword_share_by_year(con, top_five)
+display(style(
+    px.line(
+        by_year,
+        x="year",
+        y="share",
+        facet_col="keyword",
+        facet_col_wrap=3,
+        markers=True,
+        hover_data=["reviews"],
+        labels={"share": "Share", "year": "", "keyword": "keyword"},
+    ).update_yaxes(tickformat=".0%").update_layout(showlegend=False)
+))
+Markdown("Years with fewer than 50 reviews are left out.")
+```
+
+```{python}
+#| title: Tasting-note keywords found together
+pairs_found = q.keyword_pairs(con)
+display(
+    table(
+        pairs_found.with_columns(pl.col("lift").round(1)),
+        {
+            "keyword_a": "Keyword",
+            "keyword_b": "With",
+            "both": "Reviews with both",
+            "lift": "Times more often than chance",
+        },
+    )
+)
+Markdown(
+    "Among the 50 commonest tasting-note keywords, pairs in at least 20"
+    " reviews, ranked by how many times more often they appear together than"
+    " if they were unrelated. Words from one phrase (\"black cherry\") don't"
+    " count as a pair."
+)
+```
+
+## Row {.tabset}
+
+```{python}
+def rating_price(field: str) -> Markdown:
+    """Median rating and price with and without each common keyword."""
+    rows = q.keyword_rating_price(con, field)
+    if rows.is_empty():
+        return Markdown("No keywords in this field.")
+    display(
+        table(
+            rows,
+            {
+                "keyword": "Keyword",
+                "with_reviews": "Reviews with it",
+                "rating_with": "Median rating, with",
+                "rating_without": "Median rating, without",
+                "priced_with": "Priced, with",
+                "price_with": f"Median per 100 g ({year} $), with",
+                "priced_without": "Priced, without",
+                "price_without": f"Median per 100 g ({year} $), without",
+            },
+        )
+    )
+    return Markdown(
+        "Medians for reviews with the keyword and without it. Prices are per"
+        f" 100 g in {year} US dollars, over the priced reviews counted beside"
+        " them. These are plain descriptions: whether a difference is more"
+        " than chance is for a later analysis."
+    )
+```
+
+```{python}
+#| title: Rating and price, tasting note
+rating_price("blind_assessment")
+```
+
+```{python}
+#| title: Rating and price, notes
+rating_price("notes")
+```
