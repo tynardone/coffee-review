@@ -1,0 +1,22 @@
+<script>
+// Plotly lays out every chart when the page loads, but a chart on a page or
+// tab that isn't showing can't measure its text: legends overlap, axis titles
+// land in the wrong place, labels are cut off. Redraw each chart once, the
+// first time it's shown.
+(function () {
+  function redrawShown() {
+    if (!window.Plotly) return;
+    document.querySelectorAll(".js-plotly-plot").forEach(function (el) {
+      if (el.dataset.redrawn || el.offsetParent === null) return;
+      el.dataset.redrawn = "1";
+      window.Plotly.react(el, el.data, el.layout);
+    });
+  }
+  function soon() { window.requestAnimationFrame(redrawShown); }
+  document.addEventListener("shown.bs.tab", soon);
+  document.addEventListener("click", function (event) {
+    if (event.target.closest('[role="tab"]')) window.setTimeout(redrawShown, 50);
+  });
+  window.addEventListener("load", soon);
+})();
+</script>

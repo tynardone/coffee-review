@@ -3,6 +3,7 @@ title: "Coffee Review in numbers"
 format:
   dashboard:
     scrolling: true
+    include-after-body: redraw-plots.html
 ---
 
 ```{python}
@@ -47,12 +48,24 @@ def table(
 
 
 def style(figure):  # noqa: ANN001, ANN201 (plotly figures are untyped)
-    """Plain, compact charts; facet titles show the value, not "score=…"."""
+    """Plain, compact charts; facet titles show the value, not "score=…".
+
+    Legend entries get a fixed width: a chart on a page or tab that isn't
+    showing is laid out before its text can be measured, and measured
+    entries would be drawn on top of each other.
+    """
     figure.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
     return figure.update_layout(
         margin={"l": 10, "r": 10, "t": 30, "b": 10},
         template="plotly_white",
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0},
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.02,
+            "x": 0,
+            "entrywidth": 150,
+            "entrywidthmode": "pixels",
+        },
     )
 ```
 
@@ -440,7 +453,14 @@ def keyword_bars(field: str):  # noqa: ANN201 (plotly figures are untyped)
             orientation="h",
             hover_data=["reviews"],
             labels={"share": "Share of reviews", "keyword": "", "reviews": "Reviews"},
-        ).update_xaxes(tickformat=".0%")
+        )
+        .update_xaxes(tickformat=".0%")
+        # One label per bar, and a fixed size: a tab that isn't showing is
+        # laid out before its labels can be measured.
+        .update_yaxes(dtick=1, automargin=False)
+    ).update_layout(
+        height=22 * share.height + 80,
+        margin={"l": 8 * share["keyword"].str.len_chars().max() + 20},
     ))
     return Markdown(
         f"Share of all {summary.reviews:,} roasted reviews whose"
