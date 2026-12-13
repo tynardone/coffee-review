@@ -19,6 +19,7 @@ src/coffee_review/
     clean.py           The clean-table contract (pandera) and cleaning-rule names.
     economic.py        Exchange-rate and CPI rows and the economic-table contracts.
     enriched.py        The enriched-table contract, built from the reference year.
+    keywords.py        The keyword-table contract.
     contract_checks.py Checks shared by the pandera contracts.
   clients/             Talk to the outside world over HTTP. Return raw text/JSON.
     economic.py        Telling an economic-data source's answer from a refusal.
@@ -33,10 +34,12 @@ src/coffee_review/
     economic.py        What FX days and CPI years to fetch; build the economic tables.
     growing_regions.py An origin's growing region, from lookups/origin_regions.csv.
     price_in_usd.py    Prices in US dollars of the reference year (the enrich stage).
+    keywords.py        Keywords from review text with a spaCy pipeline passed in.
     lookup_tables.py   Loads the CSVs in lookups/ (the one file access allowed).
     lookups/           Hand-kept and generated lookup tables, versioned with code.
   pipeline/            One module per stage: wires clients + storage + parsers/transforms.
     progress.py        The progress Protocol a stage reports through (no display code).
+    keywords.py        Finds keywords in the clean reviews' text with spaCy.
     gold.py            Runs dbt (dbt/) in a child process to build the gold tables.
   dashboard/           What the public dashboard shows. Top layer, beside cli.
     queries.py         One function per chart, over the gold tables (DuckDB → Polars).
@@ -114,6 +117,7 @@ way in paths, module names and CLI commands.
 | clean | `data/clean/` | clean |
 | economic | `data/economic/` | fx, cpi |
 | enriched | `data/enriched/` | enrich |
+| keywords | `data/keywords/` | keywords |
 | gold | `data/gold/` | gold (dbt) |
 
 `data/` is never committed.

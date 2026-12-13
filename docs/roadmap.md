@@ -191,7 +191,39 @@ descriptive statistics over them
 test passing, the dashboard renders from them, and it's live on GitHub
 Pages.
 
+## M9a. Keywords
+
+Why: the review text says what each coffee tastes like and how it was made,
+but nothing downstream can use it. M9a finds keywords in it and shows them,
+as the base for price prediction, clustering and statistics
+([ADR 0013](decisions/0013-keywords-with-spacy.md)).
+
+- [x] Design written and approved (2026-12-12): keywords discovered with
+  spaCy, no vocabulary yet; one row per review, field and keyword;
+  keywords may be published, the text may not; people's names left out
+- [x] `coffee-review keywords`: noun phrases, head nouns and describing
+  words from the three text fields; negated mentions, stopwords, names and
+  rare keywords dropped; a report to tune the two hand-kept lists
+- [x] `review_keywords` in gold, tested against `reviews`
+- [x] A Keywords dashboard page: commonest keywords per field, the top five
+  by year, keywords found together, rating and price with and without each
+- [x] First real run (2026-12-12): 2,646 keywords over all 9,354 reviews
+  (426,657 rows). "Acidity" is in about 31% of tasting notes before 2010
+  and about 78% from 2010 on; "rich" falls from about 35% to 16% after 2015.
+- [ ] Published on GitHub Pages
+
+**Done when:** `coffee-review keywords` and `gold` build `review_keywords`
+with every test passing, and the Keywords page is live.
+
 ## Later
+
+Designed when reached, each from the keywords and the gold tables.
+
+- **M9b.** Predict price from the keywords and the other metrics.
+- **M9c.** Cluster the coffees by keywords and possibly other metrics; try
+  text embeddings alongside, to compare.
+- **M9d.** Statistics: has price risen over time, does it differ between
+  origin countries, which metrics or keywords go with higher prices.
 
 Designed when reached.
 
@@ -199,7 +231,6 @@ Designed when reached.
   in full on the `m7-dagster` branch, which stays on GitHub unmerged; the CLI
   stays the way the pipeline is run. See
   [ADR 0011](decisions/0011-not-adopting-dagster.md).
-- **M9.** Machine learning on the final table
 
 ## Backlog
 

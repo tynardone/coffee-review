@@ -313,9 +313,26 @@ Every clean green column, then:
 | `price_cpi_estimated` | Boolean | no | – | The review month's CPI was estimated from the months either side (a month the BLS never published). |
 | `price_conversion` | Enum (5 values, in order) | no | – | Why the price was or wasn't converted: no_price, no_review_month, no_fx_rate, no_cpi_month, converted. |
 
+## Keyword layer: `data/keywords/`
+
+Keywords found in each roasted review's text by `keywords` (spaCy; ADR 0013): noun phrases, head nouns and describing words, in dictionary form and lower case. Kept only if found in at least `COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS` reviews (default 20); negated mentions and people's names are left out. The text itself is never stored. Checked against `models/keywords.py` on every run.
+
+### `review_keywords.parquet`
+
+One row per review, text field and keyword.
+
+Key: each (`slug`, `field`, `keyword`) appears once.
+
+| Column | Type | Can be empty | Checks | Meaning |
+|---|---|---|---|---|
+| `slug` | String | no | – | The review. |
+| `field` | Enum (3 values, in order) | no | – | The text it came from. |
+| `keyword` | String | no | not empty | Lemmatised, lower-case keyword. |
+| `kind` | Enum (3 values, in order) | no | – | How it was found. |
+
 ## Gold layer: `data/gold/coffee.duckdb`
 
-Tables for reading, built by dbt from the enriched layer and written by `gold` (ADR 0012): `reviews` (one row per roasted review), `roasters` (one row per roaster, summarised from `reviews`) and `green_reviews`. The review text is left out, and prices have stable names (`price_usd_real`, `price_per_100g_real`, with the year in `price_reference_year`). Every column is described, typed and tested in `dbt/models/gold/_gold.yml`.
+Tables for reading, built by dbt from the enriched and keyword layers and written by `gold` (ADR 0012): `reviews` (one row per roasted review), `roasters` (one row per roaster, summarised from `reviews`), `green_reviews` and `review_keywords` (the keyword layer, joined to `reviews` by slug). The review text is left out, and prices have stable names (`price_usd_real`, `price_per_100g_real`, with the year in `price_reference_year`). Every column is described, typed and tested in `dbt/models/gold/_gold.yml`.
 
 ## Lookup tables: `src/coffee_review/transforms/lookups/`
 
@@ -377,6 +394,24 @@ Hand-kept: symbols whose currency depends on the roaster's country (`$`, `¥`, `
 | `symbol` | The symbol as written. |
 | `roaster_country` | The roaster's country, or `*` for anywhere else. |
 | `currency` | The ISO 4217 code it means there. |
+
+### `keyword_stopwords.csv` (43 rows)
+
+Keywords that say nothing about a coffee (`coffee`, `cup`, `note`); the keywords stage never counts them. Hand-kept: add a word when it shows up as noise in the keywords report.
+
+| Column | Meaning |
+|---|---|
+| `keyword` | The keyword, exactly. |
+| `reason` | Why it says nothing. |
+
+### `keyword_allowed_names.csv` (33 rows)
+
+Keywords the name recogniser tags as people that aren't (varieties, places, flavours); counted anyway. Hand-kept, from the keywords report's list of names dropped.
+
+| Column | Meaning |
+|---|---|
+| `keyword` | The keyword, exactly. |
+| `reason` | What it is. |
 
 ### `units.csv` (69 rows)
 

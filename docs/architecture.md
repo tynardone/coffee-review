@@ -21,7 +21,8 @@ flowchart LR
     rawref[("data/raw/<br>fx/, cpi/<br>JSON responses")]
     economic[("data/economic/<br>fx, cpi")]
     enriched[("data/enriched/<br>roasted, green<br>reviews.parquet")]
-    gold[("data/gold/<br>coffee.duckdb<br>reviews, roasters,<br>green_reviews")]
+    keywords[("data/keywords/<br>review_keywords.parquet")]
+    gold[("data/gold/<br>coffee.duckdb<br>reviews, roasters,<br>green_reviews,<br>review_keywords")]
     dashboard(["dashboard/<br>Quarto → GitHub Pages"])
 
     site -->|"coffee-review scrape"| raw
@@ -32,7 +33,9 @@ flowchart LR
     apis -->|"coffee-review fx / cpi"| rawref
     rawref -->|rebuilt every run| economic
     economic -->|read by| enriched
+    clean -->|"coffee-review keywords (spaCy)"| keywords
     enriched -->|"coffee-review gold (dbt)"| gold
+    keywords -->|read by| gold
     gold -->|"quarto render / publish"| dashboard
 ```
 
@@ -43,10 +46,12 @@ flowchart LR
 | Clean (silver) | `clean` | typed columns, a log of every change, a report | replaced in full (≈1 s) |
 | Economic | `fx`, `cpi` | exchange rates and US CPI; the responses they came from in `data/raw/` | fetches only what's missing; tables rebuilt in full |
 | Enriched | `enrich` | the clean tables with every price in US dollars of the reference year, and per 100 g | replaced in full (<1 s) |
-| Gold | `gold` (dbt) | tables for reading: one row per review, a roaster summary, green reviews; no review text | replaced in full (≈3 s) |
+| Keywords | `keywords` | one row per review, text field and keyword; never the text | replaced in full (≈70 s) |
+| Gold | `gold` (dbt) | tables for reading: one row per review, a roaster summary, green reviews, the keywords; no review text | replaced in full (≈3 s) |
 
 Each stage also writes a Markdown report next to its data
-(`data/parsed/report.md`, `data/clean/report.md`, `data/enriched/report.md`) and a run log under
+(`data/parsed/report.md`, `data/clean/report.md`, `data/enriched/report.md`,
+`data/keywords/report.md`) and a run log under
 `data/logs/`.
 
 ## The dependency tree

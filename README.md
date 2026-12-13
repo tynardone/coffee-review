@@ -14,7 +14,8 @@ as much the point as the dataset.
 4. **Economic data**: monthly exchange rates (OpenExchangeRates) and US
    CPI-U (BLS), fetched once and kept.
 5. **Enrich**: convert prices to US dollars of one reference year, and per 100 g.
-6. **Gold and dashboard**: dbt builds tables for reading; a Quarto dashboard
+6. **Keywords**: find keywords in the review text with spaCy.
+7. **Gold and dashboard**: dbt builds tables for reading; a Quarto dashboard
    shows them.
 
 Each stage reads one data layer under `data/` and writes the next, so any stage
@@ -183,6 +184,28 @@ published stops the run. Every price that isn't converted says why in
 Exit codes: 0 finished · 1 error. See
 [ADR 0010](docs/decisions/0010-enrich-in-polars.md).
 
+## Keywords
+
+```bash
+uv run coffee-review keywords
+```
+
+Finds keywords in each roasted review's three text fields (the tasting note,
+the notes, the bottom line) with [spaCy](https://spacy.io/): noun phrases
+("dark chocolate"), nouns ("cedar") and describing words ("juicy"), in
+dictionary form. Needs `clean` to have run, makes no requests, and takes
+about a minute. It writes `data/keywords/review_keywords.parquet` (one row per
+review, field and keyword) and `data/keywords/report.md`.
+
+Words said only in the negative ("no bitterness") don't count, nor do
+people's names or keywords in fewer than `COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS`
+reviews (default 20). The report lists what was dropped, to tune two
+hand-kept lists in `transforms/lookups/`: `keyword_stopwords.csv` (words that
+say nothing) and `keyword_allowed_names.csv` (varieties and places the name
+recogniser mistakes for people). The review text itself is never stored.
+Exit codes: 0 finished · 1 error. See
+[ADR 0013](docs/decisions/0013-keywords-with-spacy.md).
+
 ## Gold layer and dashboard
 
 ```bash
@@ -190,10 +213,11 @@ uv run coffee-review gold           # dbt builds data/gold/coffee.duckdb (~3 s)
 uv run quarto preview dashboard     # the dashboard, locally
 ```
 
-`gold` reads the enriched tables (run `enrich` first), makes no requests,
+`gold` reads the enriched and keyword tables (run `enrich` and `keywords`
+first), makes no requests,
 and runs every dbt model and test in `dbt/`. It writes three tables to
-`data/gold/coffee.duckdb`: `reviews` (one row per roasted review), `roasters`
-and `green_reviews`. Prices there have stable names (`price_usd_real`,
+`data/gold/coffee.duckdb`: `reviews` (one row per roasted review), `roasters`,
+`green_reviews` and `review_keywords`. Prices there have stable names (`price_usd_real`,
 `price_per_100g_real`) with the year in `price_reference_year`. The review
 text never reaches gold. Exit codes: 0 finished · 1 error (no enriched data,
 a reference year that doesn't match it, or a failed dbt test).

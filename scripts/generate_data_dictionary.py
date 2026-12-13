@@ -19,6 +19,8 @@ from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import pandera.polars as pa
+
 from coffee_review.config import EnrichSettings
 from coffee_review.models.clean import (
     RULE_DESCRIPTIONS,
@@ -28,12 +30,12 @@ from coffee_review.models.clean import (
 )
 from coffee_review.models.economic import CpiFrame, FxFrame
 from coffee_review.models.enriched import enriched_schema
+from coffee_review.models.keywords import KEYWORDS_SCHEMA
 from coffee_review.models.parsed import GreenReview, ParseIssue, RoastedReview
 from coffee_review.models.scrape import ManifestRecord
 from coffee_review.storage.parsed_store import reviews_frame
 
 if TYPE_CHECKING:
-    import pandera.polars as pa
     from pydantic import BaseModel
 
     from coffee_review.models.enriched import EnrichedTable
@@ -111,6 +113,22 @@ LOOKUPS: dict[str, tuple[str, dict[str, str]]] = {
             "roaster_country": "The roaster's country, or `*` for anywhere else.",
             "currency": "The ISO 4217 code it means there.",
         },
+    ),
+    "keyword_stopwords.csv": (
+        (
+            "Keywords that say nothing about a coffee (`coffee`, `cup`,"
+            " `note`); the keywords stage never counts them. Hand-kept: add a"
+            " word when it shows up as noise in the keywords report."
+        ),
+        {"keyword": "The keyword, exactly.", "reason": "Why it says nothing."},
+    ),
+    "keyword_allowed_names.csv": (
+        (
+            "Keywords the name recogniser tags as people that aren't"
+            " (varieties, places, flavours); counted anyway. Hand-kept, from the"
+            " keywords report's list of names dropped."
+        ),
+        {"keyword": "The keyword, exactly.", "reason": "What it is."},
     ),
     "units.csv": (
         "Hand-kept: every way prices write a unit.",
@@ -211,12 +229,27 @@ def render() -> str:
         _enriched_table(
             "`green/reviews.parquet`", "Every clean green column, then:", "green"
         ),
+        "## Keyword layer: `data/keywords/`",
+        (
+            "Keywords found in each roasted review's text by `keywords`"
+            " (spaCy; ADR 0013): noun phrases, head nouns and describing words,"
+            " in dictionary form and lower case. Kept only if found in at least"
+            " `COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS` reviews (default 20);"
+            " negated mentions and people's names are left out. The text itself"
+            " is never stored. Checked against `models/keywords.py` on every run."
+        ),
+        _pandera_table(
+            "`review_keywords.parquet`",
+            "One row per review, text field and keyword.",
+            KEYWORDS_SCHEMA,
+        ),
         "## Gold layer: `data/gold/coffee.duckdb`",
         (
-            "Tables for reading, built by dbt from the enriched layer and"
+            "Tables for reading, built by dbt from the enriched and keyword layers and"
             " written by `gold` (ADR 0012): `reviews` (one row per roasted"
             " review), `roasters` (one row per roaster, summarised from"
-            " `reviews`) and `green_reviews`. The review text is left out, and"
+            " `reviews`), `green_reviews` and `review_keywords` (the keyword"
+            " layer, joined to `reviews` by slug). The review text is left out, and"
             " prices have stable names (`price_usd_real`, `price_per_100g_real`,"
             " with the year in `price_reference_year`). Every column is"
             " described, typed and tested in `dbt/models/gold/_gold.yml`."
@@ -298,9 +331,12 @@ def _parsed_table(dataset: str, model: type[BaseModel]) -> str:
     )
 
 
-def _pandera_table(title: str, about: str, model: type[pa.DataFrameModel]) -> str:
+def _pandera_table(
+    title: str, about: str, model: type[pa.DataFrameModel] | pa.DataFrameSchema
+) -> str:
+    schema = model if isinstance(model, pa.DataFrameSchema) else model.to_schema()
     lines = [f"### {title}", "", about, ""]
-    key = model.to_schema().unique
+    key = schema.unique
     if key:
         names = ", ".join(f"`{name}`" for name in key)
         lines += [f"Key: each ({names}) appears once.", ""]
@@ -308,7 +344,7 @@ def _pandera_table(title: str, about: str, model: type[pa.DataFrameModel]) -> st
         "| Column | Type | Can be empty | Checks | Meaning |",
         "|---|---|---|---|---|",
     ]
-    for name, column in model.to_schema().columns.items():
+    for name, column in schema.columns.items():
         checks = [_check(c) for c in column.checks]
         if column.unique:
             checks.insert(0, "unique")
@@ -388,6 +424,8 @@ def _check(check: Any) -> str:
             return "one of " + ", ".join(f"`{v}`" for v in stats["allowed_values"])
         case "first_of_month":
             return "always the 1st"
+        case "str_length":
+            return "not empty"
         case _:
             return str(check.name)
 
