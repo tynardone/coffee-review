@@ -215,7 +215,8 @@ as the base for price prediction, clustering and statistics
   review's own vocabulary (the with-milk test, "straight shot"), the
   roaster's retail text, the paragraphs explaining processing methods, and
   generic praise.
-- [ ] Published on GitHub Pages
+- [x] Published on GitHub Pages (2026-12-13):
+  <https://tynardone.github.io/coffee-review/#keywords>
 
 **Done when:** `coffee-review keywords` and `gold` build `review_keywords`
 with every test passing, and the Keywords page is live.
