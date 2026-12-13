@@ -11,6 +11,7 @@ import pytest
 from coffee_review.dashboard.queries import (
     SCORES,
     Overview,
+    best_value,
     connect,
     correlations,
     keyword_min_reviews,
@@ -23,6 +24,7 @@ from coffee_review.dashboard.queries import (
     most_expensive,
     overview,
     price_and_scores,
+    price_by_rating,
     rating_by_year,
     reviews_per_year,
     score_values,
@@ -314,3 +316,24 @@ def test_rating_by_year_leaves_out_small_years(
     con: duckdb.DuckDBPyConnection,
 ) -> None:
     assert rating_by_year(con, min_year_reviews=4).is_empty()
+
+
+def test_best_value(con: duckdb.DuckDBPyConnection) -> None:
+    # a (7.35) then b (40.0); d has no price and e is a pod.
+    frame = best_value(con)
+
+    assert frame.select("review_year", "rating", "price_per_100g_real").rows() == [
+        (2020, 93, 7.35),
+        (2021, 95, 40.0),
+    ]
+    assert best_value(con, min_rating=94)["rating"].to_list() == [95]
+    assert best_value(con, years=1)["review_year"].to_list() == [2021]
+
+
+def test_price_by_rating(con: duckdb.DuckDBPyConnection) -> None:
+    frame = price_by_rating(con, min_priced=1)
+
+    assert frame["rating"].to_list() == [88, 90, 93, 95]
+    assert frame["median_price"].to_list() == [12.0, 2000.0, 7.35, 40.0]
+    assert frame["priced"].to_list() == [1, 1, 1, 1]
+    assert price_by_rating(con, min_priced=2).is_empty()

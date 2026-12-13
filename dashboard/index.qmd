@@ -249,6 +249,68 @@ style(
 )
 ```
 
+## Row
+
+```{python}
+#| title: Best value, rated 93 or higher
+value = q.best_value(con)
+if value.is_empty():
+    shown = Markdown(f"No priced coffee rated {q.TOP_RATING} or higher lately.")
+else:
+    display(
+        table(
+            value,
+            {
+                "title": "Coffee",
+                "roaster": "Roaster",
+                "review_year": "Year",
+                "rating": "Rating",
+                "price_grams": "Pack (g)",
+                "price_per_100g_real": f"Per 100 g ({year} $)",
+            },
+            links={"title": "url"},
+        )
+    )
+    shown = Markdown(
+        f"The cheapest per 100 g of the coffees rated {q.TOP_RATING} or higher"
+        f" and reviewed {value['review_year'].min()}–{summary.last_year}"
+        f" (the latest five years), in {year} US dollars."
+    )
+shown
+```
+
+```{python}
+#| title: Median price at each rating
+at_rating = q.price_by_rating(con)
+if at_rating.is_empty():
+    shown = Markdown(
+        f"Not enough priced reviews: no rating has {q.MIN_PRICED_AT_RATING} or more."
+    )
+else:
+    display(style(
+        px.line(
+            at_rating,
+            x="rating",
+            y="median_price",
+            markers=True,
+            hover_data=["priced", "p25_price", "p75_price"],
+            labels={
+                "rating": LABELS["rating"],
+                "median_price": f"Median {PRICE.lower()}",
+                "priced": "Priced reviews",
+                "p25_price": "Lower quartile",
+                "p75_price": "Upper quartile",
+            },
+        )
+    ))
+    shown = Markdown(
+        f"{at_rating['priced'].sum():,} priced reviews. Ratings with fewer than"
+        f" {q.MIN_PRICED_AT_RATING} priced reviews are left out; hover for the"
+        " middle half of prices at each rating."
+    )
+shown
+```
+
 # Scores
 
 ```{python}

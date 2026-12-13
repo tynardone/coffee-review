@@ -41,6 +41,7 @@ BLEND = "Multiple"
 # Thresholds the charts use; captions read these rather than repeat them.
 MIN_YEAR_REVIEWS = 50  # a year with fewer reviews isn't charted on its own
 TOP_RATING = 93  # "rated 93 or higher"
+MIN_PRICED_AT_RATING = 20  # a rating needs this many priced reviews to chart
 PAIR_TOP = 50  # keyword pairs are looked for among this many commonest keywords
 PAIR_MIN_BOTH = 20  # and must be found together in at least this many reviews
 
@@ -234,6 +235,60 @@ def rating_by_year(
         group by review_year
         having count(*) >= {int(min_year_reviews)}
         order by review_year
+        """,
+    )
+
+
+def best_value(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    min_rating: int = TOP_RATING,
+    years: int = 5,
+    n: int = 25,
+) -> pl.DataFrame:
+    """The cheapest coffees per 100 g rated ``min_rating`` or higher, lately.
+
+    Only the latest ``years`` review years: older coffees aren't for sale.
+    Columns: ``title, roaster, review_year, rating, price_grams,
+    price_per_100g_real, url``, cheapest first.
+    """
+    return _frame(
+        con,
+        f"""
+        select title, roaster, review_year, rating, price_grams,
+            price_per_100g_real, url
+        from reviews
+        where {PRICED}
+          and rating >= {int(min_rating)}
+          and review_year > (select max(review_year) from reviews) - {int(years)}
+        order by price_per_100g_real, slug
+        limit {int(n)}
+        """,
+    )
+
+
+def price_by_rating(
+    con: duckdb.DuckDBPyConnection, *, min_priced: int = MIN_PRICED_AT_RATING
+) -> pl.DataFrame:
+    """Price per 100 g at each overall rating.
+
+    Returns ``rating, priced, median_price, p25_price, p75_price`` for ratings
+    with at least ``min_priced`` priced reviews, lowest rating first.
+    """
+    return _frame(
+        con,
+        f"""
+        select
+            rating,
+            count(*)::integer as priced,
+            median(price_per_100g_real)::double as median_price,
+            quantile_cont(price_per_100g_real, 0.25)::double as p25_price,
+            quantile_cont(price_per_100g_real, 0.75)::double as p75_price
+        from reviews
+        where {PRICED} and rating is not null
+        group by rating
+        having count(*) >= {int(min_priced)}
+        order by rating
         """,
     )
 
