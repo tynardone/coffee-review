@@ -47,3 +47,6 @@ diego,a person's given name (also San Diego)
 francisco,a person's given name (also San Francisco)
 jose,a person's given name
 martin,a person's given name
+acidity,names a part of the cup being described
+espresso,names how the coffee was tested
+roasted,true of every coffee reviewed

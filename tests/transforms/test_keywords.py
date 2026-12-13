@@ -338,3 +338,9 @@ def test_words_tagged_as_people_lists_what_settle_names_keeps() -> None:
     )
 
     assert words_tagged_as_people(rows) == [("jose", 1, 2)]
+
+
+def test_words_every_review_shares_are_stopwords() -> None:
+    # Every review is of a roasted coffee, many are tested as espresso, and
+    # acidity is a scored part of the cup: none tells one coffee from another.
+    assert {"roasted", "espresso", "acidity"} <= load_keyword_stopwords()

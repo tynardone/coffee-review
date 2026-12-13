@@ -207,9 +207,11 @@ as the base for price prediction, clustering and statistics
 - [x] `review_keywords` in gold, tested against `reviews`
 - [x] A Keywords dashboard page: commonest keywords per field, the top five
   by year, keywords found together, rating and price with and without each
-- [x] First real run (2026-12-12): 2,587 keywords over all 9,354 reviews
-  (423,288 rows). "Acidity" is in about 31% of tasting notes before 2010
-  and about 78% from 2010 on; "rich" falls from about 35% to 16% after 2015.
+- [x] First real run (2026-12-12): 2,584 keywords over all 9,354 reviews
+  (412,515 rows). "Rich" is in about a third of tasting notes before 2015
+  and 16% after. Roasted, espresso and acidity are stopwords: they say how
+  a coffee was reviewed (roasted, brewed as espresso, acidity scored), not
+  what it tastes like.
 - [ ] Published on GitHub Pages
 
 **Done when:** `coffee-review keywords` and `gold` build `review_keywords`
