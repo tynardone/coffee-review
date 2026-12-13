@@ -28,6 +28,7 @@ import duckdb
 import polars as pl
 
 from coffee_review.storage.enriched_store import EnrichedLayerMissingError
+from coffee_review.storage.keywords_store import KeywordsLayerMissingError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -39,7 +40,7 @@ logger = logging.getLogger(__name__)
 # The repo's dbt/ folder, found from this file (src/coffee_review/pipeline/),
 # so the stage works from any working directory.
 DBT_PROJECT_DIR = Path(__file__).resolve().parents[3] / "dbt"
-GOLD_TABLES = ("reviews", "roasters", "green_reviews")
+GOLD_TABLES = ("reviews", "roasters", "green_reviews", "review_keywords")
 GOLD_PATH_VARIABLE = "COFFEE_REVIEW_GOLD_PATH"
 _YEAR_COLUMN = re.compile(r"^price_usd_(\d{4})$")
 
@@ -74,6 +75,7 @@ class GoldRunResult:
             f"gold: {self.rows['reviews']:,} reviews"
             f" · {self.rows['roasters']:,} roasters"
             f" · {self.rows['green_reviews']:,} green reviews"
+            f" · {self.rows['review_keywords']:,} review keywords"
             f" · {self.tests_passed:,} tests passed"
         )
 
@@ -82,6 +84,7 @@ def gold(settings: Settings) -> GoldRunResult:
     """Build the gold tables from the project's data folder."""
     return run_gold(
         enriched_dir=settings.data_dir / "enriched",
+        keywords_dir=settings.data_dir / "keywords",
         gold_path=settings.data_dir / "gold" / "coffee.duckdb",
         base_year=settings.enrich.base_year,
     )
@@ -90,15 +93,17 @@ def gold(settings: Settings) -> GoldRunResult:
 def run_gold(
     *,
     enriched_dir: Path,
+    keywords_dir: Path,
     gold_path: Path,
     base_year: int,
     project_dir: Path = DBT_PROJECT_DIR,
     clock: Callable[[], float] = time.monotonic,
 ) -> GoldRunResult:
-    """Run ``dbt build`` over the enriched tables, writing the gold tables.
+    """Run ``dbt build`` over the enriched and keyword tables, writing gold.
 
     Args:
         enriched_dir: The enriched layer (``<dir>/{roasted,green}/reviews.parquet``).
+        keywords_dir: The keyword layer (``<dir>/review_keywords.parquet``).
         gold_path: The DuckDB file to build the gold tables in.
         base_year: The reference year the enriched price columns are named for.
         project_dir: The dbt project.
@@ -109,6 +114,7 @@ def run_gold(
 
     Raises:
         EnrichedLayerMissingError: If there's no enriched data yet.
+        KeywordsLayerMissingError: If there's no keyword table yet.
         BaseYearMismatchError: If the enriched tables are for another year.
         GoldBuildError: If a model or a dbt test fails.
     """
@@ -116,13 +122,21 @@ def run_gold(
     roasted = _enriched_file(enriched_dir, "roasted")
     _enriched_file(enriched_dir, "green")
     _check_base_year(roasted, base_year)
+    keyword_file = keywords_dir / "review_keywords.parquet"
+    if not keyword_file.exists():
+        msg = f"no keyword data at {keyword_file}: run keywords first"
+        raise KeywordsLayerMissingError(msg)
     gold_path.parent.mkdir(parents=True, exist_ok=True)
     # dbt builds into a side file, which replaces the gold file only when every
     # model and test passed: a failed run leaves the last good gold in place,
     # never a half-built or mixed one that the dashboard would publish.
     building = gold_path.with_name(gold_path.name + ".building")
     _remove(building)
-    variables = {"enriched_dir": str(enriched_dir.resolve()), "base_year": base_year}
+    variables = {
+        "enriched_dir": str(enriched_dir.resolve()),
+        "keywords_dir": str(keywords_dir.resolve()),
+        "base_year": base_year,
+    }
     try:
         with tempfile.TemporaryDirectory(prefix="coffee-review-dbt-") as scratch:
             completed = _dbt_build(project_dir, variables, building, Path(scratch))

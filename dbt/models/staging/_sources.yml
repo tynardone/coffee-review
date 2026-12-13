@@ -10,3 +10,9 @@ sources:
       - name: green
         meta:
           external_location: "{{ var('enriched_dir') }}/green/reviews.parquet"
+  - name: keywords
+    description: The keyword layer, read in place from Parquet.
+    tables:
+      - name: review_keywords
+        meta:
+          external_location: "{{ var('keywords_dir') }}/review_keywords.parquet"

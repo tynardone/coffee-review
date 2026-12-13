@@ -16,7 +16,13 @@ from coffee_review.pipeline.gold import (
     run_gold,
 )
 from coffee_review.storage.enriched_store import EnrichedLayerMissingError
-from tests.gold_fixture import ROASTED_FIXTURE_ROWS, write_fixture_enriched
+from coffee_review.storage.keywords_store import KeywordsLayerMissingError
+from tests.gold_fixture import (
+    KEYWORD_FIXTURE_ROWS,
+    ROASTED_FIXTURE_ROWS,
+    write_fixture_enriched,
+    write_fixture_keywords,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,6 +35,7 @@ TEXT = {"blind_assessment", "notes", "bottom_line"}
 def build(tmp_path: Path, base_year: int = 2025) -> GoldRunResult:
     return run_gold(
         enriched_dir=tmp_path / "enriched",
+        keywords_dir=tmp_path / "keywords",
         gold_path=tmp_path / "gold" / "coffee.duckdb",
         base_year=base_year,
     )
@@ -38,6 +45,7 @@ def build(tmp_path: Path, base_year: int = 2025) -> GoldRunResult:
 def built(tmp_path_factory: pytest.TempPathFactory) -> tuple[GoldRunResult, Path]:
     data = tmp_path_factory.mktemp("data")
     write_fixture_enriched(data)
+    write_fixture_keywords(data)
     return build(data), data / "gold" / "coffee.duckdb"
 
 
@@ -51,10 +59,16 @@ def columns(path: Path, table: str) -> list[str]:
     return query(path, f"select * from {table} limit 0").columns
 
 
-def test_gold_builds_three_tables(built: tuple[GoldRunResult, Path]) -> None:
+def test_gold_builds_four_tables(built: tuple[GoldRunResult, Path]) -> None:
     result, _ = built
 
-    assert set(result.rows) == {"reviews", "roasters", "green_reviews"}
+    assert set(result.rows) == {
+        "reviews",
+        "roasters",
+        "green_reviews",
+        "review_keywords",
+    }
+    assert result.rows["review_keywords"] == KEYWORD_FIXTURE_ROWS
     assert result.rows["reviews"] == ROASTED_FIXTURE_ROWS
     assert result.rows["green_reviews"] == 1
     assert result.tests_passed > 0
@@ -103,6 +117,7 @@ def test_roaster_summary(built: tuple[GoldRunResult, Path]) -> None:
 
 def test_empty_green_table_builds(tmp_path: Path) -> None:
     write_fixture_enriched(tmp_path, green_rows=False)
+    write_fixture_keywords(tmp_path)
 
     assert build(tmp_path).rows["green_reviews"] == 0
 
@@ -112,8 +127,35 @@ def test_missing_enriched_layer(tmp_path: Path) -> None:
         build(tmp_path)
 
 
+def test_missing_keyword_layer(tmp_path: Path) -> None:
+    write_fixture_enriched(tmp_path)
+
+    with pytest.raises(KeywordsLayerMissingError, match="run keywords first"):
+        build(tmp_path)
+
+
+def test_stale_keywords_fail_and_keep_the_last_good_gold(tmp_path: Path) -> None:
+    write_fixture_enriched(tmp_path)
+    write_fixture_keywords(tmp_path)
+    build(tmp_path)
+    path = tmp_path / "keywords" / "review_keywords.parquet"
+    frame = pl.read_parquet(path)
+    stale = frame.head(1).with_columns(pl.lit("not-a-review").alias("slug"))
+    pl.concat([frame, stale]).write_parquet(path)
+
+    with pytest.raises(GoldBuildError) as caught:
+        build(tmp_path)
+
+    assert "relationships" in str(caught.value)
+    gold_file = tmp_path / "gold" / "coffee.duckdb"
+    assert query(gold_file, "select count(*) as n from review_keywords")["n"][0] == (
+        KEYWORD_FIXTURE_ROWS
+    )
+
+
 def test_base_year_mismatch(tmp_path: Path) -> None:
     write_fixture_enriched(tmp_path)
+    write_fixture_keywords(tmp_path)
 
     with pytest.raises(BaseYearMismatchError) as caught:
         build(tmp_path, base_year=2024)
@@ -126,6 +168,7 @@ def test_base_year_mismatch(tmp_path: Path) -> None:
 
 def test_failed_dbt_test_names_it(tmp_path: Path) -> None:
     write_fixture_enriched(tmp_path)
+    write_fixture_keywords(tmp_path)
     path = tmp_path / "enriched" / "roasted" / "reviews.parquet"
     frame = pl.read_parquet(path)
     pl.concat([frame, frame.head(1)]).write_parquet(path)
@@ -141,6 +184,7 @@ def test_failed_dbt_test_names_it(tmp_path: Path) -> None:
 
 def test_failed_build_leaves_the_earlier_gold_file(tmp_path: Path) -> None:
     write_fixture_enriched(tmp_path)
+    write_fixture_keywords(tmp_path)
     build(tmp_path)
     gold_dir = tmp_path / "gold"
     path = tmp_path / "enriched" / "roasted" / "reviews.parquet"
@@ -160,12 +204,18 @@ def test_failed_build_leaves_the_earlier_gold_file(tmp_path: Path) -> None:
 
 def test_summary_line() -> None:
     result = GoldRunResult(
-        rows={"reviews": 9354, "roasters": 1473, "green_reviews": 110},
+        rows={
+            "reviews": 9354,
+            "roasters": 1473,
+            "green_reviews": 110,
+            "review_keywords": 426657,
+        },
         tests_passed=41,
         elapsed_seconds=3.0,
         location="data/gold/coffee.duckdb",
     )
 
     assert result.summary() == (
-        "gold: 9,354 reviews · 1,473 roasters · 110 green reviews · 41 tests passed"
+        "gold: 9,354 reviews · 1,473 roasters · 110 green reviews"
+        " · 426,657 review keywords · 41 tests passed"
     )

@@ -157,3 +157,39 @@ models:
       - {name: median_price_per_100g_real, data_type: double, description: "Median price per 100 g in reference-year dollars, over converted prices by weight."}
       - {name: first_review_month, data_type: date, description: The roaster's first review.}
       - {name: last_review_month, data_type: date, description: The roaster's latest review.}
+
+  - name: review_keywords
+    description: >-
+      One row per roasted review, text field and keyword, from
+      `coffee-review keywords` (spaCy). Keywords only: the review text never
+      reaches gold. People's names are left out.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: slug
+        data_type: varchar
+        description: The review (joins to reviews.slug).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('reviews')
+                field: slug
+      - name: field
+        data_type: varchar
+        description: The text the keyword came from (blind_assessment is the tasting note).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [blind_assessment, notes, bottom_line]
+      - {name: keyword, data_type: varchar, description: "Lemmatised, lower-case keyword.", data_tests: [not_null]}
+      - name: kind
+        data_type: varchar
+        description: How it was found (a noun phrase, a head noun, or an adjective).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [phrase, noun, adjective]

@@ -264,9 +264,10 @@ def keywords_command() -> None:
 def gold_command() -> None:
     """Build the gold tables with dbt in data/gold/coffee.duckdb, for the dashboard.
 
-    Reads data/enriched (run enrich first) and makes no requests. Runs every
-    dbt model and test in dbt/. Exit codes: 0 finished, 1 error (no enriched
-    data, a reference year that doesn't match it, or a failed dbt test).
+    Reads data/enriched and data/keywords (run enrich and keywords first) and
+    makes no requests. Runs every dbt model and test in dbt/. Exit codes: 0
+    finished, 1 error (no enriched or keyword data, a reference year that
+    doesn't match it, or a failed dbt test).
     """
     settings = get_settings()
     configure_logging(

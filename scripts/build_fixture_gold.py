@@ -14,14 +14,20 @@ import sys
 from pathlib import Path
 
 from coffee_review.pipeline.gold import run_gold
-from tests.gold_fixture import write_fixture_enriched
+from tests.gold_fixture import write_fixture_enriched, write_fixture_keywords
 
 
 def main(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     write_fixture_enriched(folder)
+    write_fixture_keywords(folder)
     gold_path = folder / "gold" / "coffee.duckdb"
-    run_gold(enriched_dir=folder / "enriched", gold_path=gold_path, base_year=2025)
+    run_gold(
+        enriched_dir=folder / "enriched",
+        keywords_dir=folder / "keywords",
+        gold_path=gold_path,
+        base_year=2025,
+    )
     print(gold_path.resolve())
 
 

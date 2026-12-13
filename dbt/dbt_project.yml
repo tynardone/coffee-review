@@ -1,4 +1,4 @@
-# The gold layer (ADR 0012): enriched Parquet in, three tables out, in
+# The gold layer (ADR 0012): enriched and keyword Parquet in, four tables out, in
 # data/gold/coffee.duckdb. Run it with `uv run coffee-review gold`, which
 # passes the vars below from the project's settings.
 name: coffee_review
@@ -16,6 +16,8 @@ vars:
   # Where the enriched tables are. Relative paths are from the repo root,
   # where dbt is run (`dbt build --project-dir dbt --profiles-dir dbt`).
   enriched_dir: data/enriched
+  # Where the keyword table is (`coffee-review keywords`).
+  keywords_dir: data/keywords
 
 models:
   coffee_review:

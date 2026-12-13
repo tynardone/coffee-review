@@ -24,7 +24,11 @@ from coffee_review.dashboard.queries import (
     unplaced_origins,
 )
 from coffee_review.pipeline.gold import run_gold
-from tests.gold_fixture import SMALLEST_PACK_GRAMS, write_fixture_enriched
+from tests.gold_fixture import (
+    SMALLEST_PACK_GRAMS,
+    write_fixture_enriched,
+    write_fixture_keywords,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -40,8 +44,14 @@ def con(
 ) -> Iterator[duckdb.DuckDBPyConnection]:
     data = tmp_path_factory.mktemp("data")
     write_fixture_enriched(data)
+    write_fixture_keywords(data)
     path = data / "gold" / "coffee.duckdb"
-    run_gold(enriched_dir=data / "enriched", gold_path=path, base_year=2025)
+    run_gold(
+        enriched_dir=data / "enriched",
+        keywords_dir=data / "keywords",
+        gold_path=path,
+        base_year=2025,
+    )
     connection = connect(path)
     yield connection
     connection.close()

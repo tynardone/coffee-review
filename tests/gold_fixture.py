@@ -15,7 +15,9 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from coffee_review.models.enriched import year_columns
+from coffee_review.models.keywords import keyword_frame
 from coffee_review.storage.enriched_store import ParquetEnrichedStore
+from coffee_review.storage.keywords_store import ParquetKeywordsStore
 from tests.models.test_enriched_contract import enriched
 
 if TYPE_CHECKING:
@@ -109,3 +111,43 @@ def write_fixture_enriched(
     ParquetEnrichedStore(data_dir / "enriched").write(
         roasted.rename(names), green.rename(names), ""
     )
+
+
+# Keywords for the fixture reviews a–f: (slug, field, keyword, kind). Chosen so
+# each dashboard query has a hand-checkable answer: chocolate is the commonest
+# tasting-note keyword (a, b, c, f); blood orange and its own word orange
+# appear together (b, c); geisha and natural are notes keywords.
+KEYWORD_ROWS: tuple[tuple[str, str, str, str], ...] = (
+    ("a", "blind_assessment", "chocolate", "noun"),
+    ("b", "blind_assessment", "chocolate", "noun"),
+    ("c", "blind_assessment", "chocolate", "noun"),
+    ("f", "blind_assessment", "chocolate", "noun"),
+    ("b", "blind_assessment", "blood orange", "phrase"),
+    ("c", "blind_assessment", "blood orange", "phrase"),
+    ("b", "blind_assessment", "orange", "noun"),
+    ("c", "blind_assessment", "orange", "noun"),
+    ("a", "blind_assessment", "juicy", "adjective"),
+    ("b", "blind_assessment", "juicy", "adjective"),
+    ("c", "notes", "geisha", "noun"),
+    ("b", "notes", "natural", "noun"),
+    ("c", "notes", "natural", "noun"),
+)
+BOTTOM_LINE_ROWS: tuple[tuple[str, str, str, str], ...] = (
+    ("a", "bottom_line", "sweet", "adjective"),
+    ("d", "bottom_line", "sweet", "adjective"),
+)
+KEYWORD_FIXTURE_ROWS = len(KEYWORD_ROWS) + len(BOTTOM_LINE_ROWS)
+
+
+def write_fixture_keywords(data_dir: Path, *, bottom_line: bool = True) -> None:
+    """Write the synthetic keyword table under ``data_dir/keywords``.
+
+    Args:
+        data_dir: The data folder (the table goes in its ``keywords/``).
+        bottom_line: False leaves out the bottom-line keywords.
+    """
+    rows = KEYWORD_ROWS + (BOTTOM_LINE_ROWS if bottom_line else ())
+    frame = keyword_frame(
+        pl.DataFrame(rows, schema=["slug", "field", "keyword", "kind"], orient="row")
+    )
+    ParquetKeywordsStore(data_dir / "keywords").write(frame, "")
