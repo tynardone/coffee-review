@@ -186,6 +186,14 @@ class EnrichSettings(BaseModel):
     base_year: int = Field(default=2025, ge=1997)  # CPI starts in 1997
 
 
+class KeywordsSettings(BaseModel):
+    """How common a keyword must be to keep, and how the parser is batched."""
+
+    # Kept only if found in at least this many reviews (any field).
+    min_reviews: int = Field(default=20, ge=1)
+    batch_size: int = Field(default=256, ge=1)
+
+
 class Settings(BaseSettings):
     """Every setting the project has, loaded from the environment and ``.env``.
 
@@ -209,6 +217,7 @@ class Settings(BaseSettings):
     economic: EconomicSettings = Field(default_factory=EconomicSettings)
     clean: CleanSettings = Field(default_factory=CleanSettings)
     enrich: EnrichSettings = Field(default_factory=EnrichSettings)
+    keywords: KeywordsSettings = Field(default_factory=KeywordsSettings)
 
     # Root of every data layer (raw, parsed, ...) and of run logs.
     data_dir: Path = Path("data")

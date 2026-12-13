@@ -167,3 +167,12 @@ def test_enrich_base_year_default_and_env(monkeypatch: pytest.MonkeyPatch) -> No
 
     with pytest.raises(ValidationError):
         EnrichSettings(base_year=1996)
+
+
+def test_keyword_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert load_settings().keywords.min_reviews == 20
+    monkeypatch.setenv("COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS", "5")
+    assert load_settings().keywords.min_reviews == 5
+    monkeypatch.setenv("COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS", "0")
+    with pytest.raises(ValidationError):
+        load_settings()
