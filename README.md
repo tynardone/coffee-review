@@ -215,7 +215,7 @@ uv run quarto preview dashboard     # the dashboard, locally
 
 `gold` reads the enriched and keyword tables (run `enrich` and `keywords`
 first), makes no requests,
-and runs every dbt model and test in `dbt/`. It writes three tables to
+and runs every dbt model and test in `dbt/`. It writes four tables to
 `data/gold/coffee.duckdb`: `reviews` (one row per roasted review), `roasters`,
 `green_reviews` and `review_keywords`. Prices there have stable names (`price_usd_real`,
 `price_per_100g_real`) with the year in `price_reference_year`. The review
@@ -235,8 +235,9 @@ This renders it and pushes the site to the `gh-pages` branch, live at
 to `gh-pages` through: that branch has no pre-commit config, and the hook
 would refuse it. Unset `COFFEE_REVIEW_GOLD_PATH` first, or the site is built
 from whatever gold file it names. Only
-scores, prices and names are published. CI renders the dashboard from
+scores, prices, names and keywords are published. CI renders the dashboard from
 synthetic data and never publishes. See
+[how the dashboard is built and published](docs/explainers/dashboard.md) and
 [ADR 0012](docs/decisions/0012-gold-in-dbt-and-a-quarto-dashboard.md).
 
 ## Checks
@@ -260,7 +261,8 @@ uv run pre-commit run --all-files
 - [Conventions](docs/conventions.md): structure, naming and test rules
 - [Decisions](docs/decisions/): why things are the way they are
 - Explainers: [how a scrape run works](docs/explainers/scrape-pipeline.md),
-  [how roaster names are grouped](docs/explainers/roaster-names.md) and
-  [how the tests are built](docs/explainers/testing.md)
+  [how roaster names are grouped](docs/explainers/roaster-names.md),
+  [how the tests are built](docs/explainers/testing.md) and
+  [how the dashboard is built and published](docs/explainers/dashboard.md)
 - [Reading a review](docs/reading-a-review.md): what the scores and Agtron
   readings mean
