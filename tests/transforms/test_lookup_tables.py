@@ -10,6 +10,7 @@ from importlib.resources import files
 import pytest
 
 from coffee_review.transforms.lookup_tables import (
+    load_country_codes,
     load_currencies,
     load_distinct_roasters,
     load_listed_roasters,
@@ -153,3 +154,21 @@ def test_distinct_roaster_rows_name_two_spellings() -> None:
 def test_listed_roaster_spellings_unique() -> None:
     spellings = [row["spelling"] for row in rows("roasters.csv")]
     assert len(spellings) == len(set(spellings))
+
+
+def test_every_country_has_a_code() -> None:
+    # Hawaii and Saint Helena are origins of their own (places.csv) with no
+    # ISO 3166 code; the origins map lists them in its caption instead.
+    names = {p.name for p in load_places().values() if p.kind == "country"}
+    codes = load_country_codes()
+
+    assert sorted(names - set(codes)) == ["Hawaii", "Saint Helena"]
+    assert all(re.fullmatch(r"[A-Z]{3}", code) for code in codes.values())
+
+
+def test_country_codes() -> None:
+    codes = load_country_codes()
+
+    assert codes["Ethiopia"] == "ETH"
+    assert codes["Republic of Georgia"] == "GEO"
+    assert codes["Democratic Republic of the Congo"] == "COD"

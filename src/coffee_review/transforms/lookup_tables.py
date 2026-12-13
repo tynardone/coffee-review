@@ -156,6 +156,14 @@ def load_area_countries() -> Mapping[str, frozenset[str]]:
 
 
 @cache
+def load_country_codes() -> Mapping[str, str]:
+    """Each standard country name's ISO 3166 alpha-3 code (for maps)."""
+    return MappingProxyType(
+        {row["name"]: row["iso3"] for row in _read_csv("countries.csv")}
+    )
+
+
+@cache
 def load_places() -> Mapping[str, Place]:
     """Every place spelling in both tables, keyed by ``normalise_place``."""
     places: dict[str, Place] = {}

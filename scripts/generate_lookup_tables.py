@@ -49,10 +49,12 @@ def main() -> None:
 
 def write_countries(out: Path) -> None:
     rows: dict[str, str] = {}  # alias → name
+    codes: dict[str, str] = {}  # name → ISO 3166 alpha-3, for maps
     for country in pycountry.countries:
         name = PREFERRED.get(country.alpha_2) or getattr(
             country, "common_name", country.name
         )
+        codes[name] = country.alpha_3
         spellings = {
             name,
             country.name,
@@ -66,8 +68,10 @@ def write_countries(out: Path) -> None:
                 rows.setdefault(alias, name)
     with out.open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file, lineterminator="\n")
-        writer.writerow(["alias", "name"])
-        writer.writerows(sorted(rows.items()))
+        writer.writerow(["alias", "name", "iso3"])
+        writer.writerows(
+            (alias, name, codes[name]) for alias, name in sorted(rows.items())
+        )
     print(f"{len(rows)} spellings of {len(set(rows.values()))} countries → {out}")
 
 

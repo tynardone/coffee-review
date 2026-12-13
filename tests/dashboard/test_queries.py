@@ -23,6 +23,7 @@ from coffee_review.dashboard.queries import (
     keywords_covered,
     median_price_by_year,
     most_expensive,
+    origin_map,
     overview,
     price_and_scores,
     price_by_rating,
@@ -376,3 +377,13 @@ def test_roaster_countries_by_year(con: duckdb.DuckDBPyConnection) -> None:
         (2021, "Elsewhere", 1),
         (2021, "United States", 2),
     ]
+
+
+def test_origin_map(con: duckdb.DuckDBPyConnection) -> None:
+    rows = {r["origin_country"]: r for r in origin_map(con).rows(named=True)}
+
+    assert set(rows) == {"Ethiopia", "Kenya", "Colombia"}
+    assert rows["Ethiopia"]["iso3"] == "ETH"
+    assert rows["Ethiopia"]["reviews"] == 2
+    assert rows["Ethiopia"]["median_rating"] == 90.5
+    assert rows["Ethiopia"]["median_price_per_100g"] == pytest.approx(9.675)

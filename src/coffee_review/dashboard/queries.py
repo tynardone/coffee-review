@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING
 import duckdb
 import polars as pl
 
+from coffee_review.transforms.lookup_tables import load_country_codes
+
 if TYPE_CHECKING:
     from datetime import date
     from pathlib import Path
@@ -155,6 +157,28 @@ def top_origins(con: duckdb.DuckDBPyConnection, n: int = 15) -> pl.DataFrame:
         order by reviews desc, origin_country
         limit {int(n)}
         """,
+    )
+
+
+def origin_map(con: duckdb.DuckDBPyConnection) -> pl.DataFrame:
+    """Every origin country, with its ISO 3166 alpha-3 code for a map.
+
+    Columns: ``origin_country, iso3, reviews, median_rating,
+    median_price_per_100g``; ``iso3`` is null for origins with no code
+    (Hawaii, Saint Helena). Most reviews first.
+    """
+    frame = top_origins(con, n=1_000_000)
+    codes = load_country_codes()
+    return frame.with_columns(
+        pl.col("origin_country")
+        .replace_strict(codes, default=None, return_dtype=pl.String)
+        .alias("iso3")
+    ).select(
+        "origin_country",
+        "iso3",
+        "reviews",
+        "median_rating",
+        "median_price_per_100g",
     )
 
 

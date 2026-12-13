@@ -171,6 +171,52 @@ Markdown(
 )
 ```
 
+## Row
+
+```{python}
+#| title: Where the reviewed coffees grow
+mapped = q.origin_map(con)
+drawn = mapped.drop_nulls("iso3")
+if drawn.is_empty():
+    display(Markdown("No origin countries to map."))
+else:
+    display(style(
+        px.choropleth(
+            drawn,
+            locations="iso3",
+            color="reviews",
+            hover_name="origin_country",
+            hover_data={
+                "iso3": False,
+                "median_rating": True,
+                "median_price_per_100g": ":.2f",
+            },
+            projection="natural earth",
+            color_continuous_scale="YlOrBr",
+            labels={
+                "reviews": "Reviews",
+                "median_rating": "Median rating",
+                "median_price_per_100g": f"Median {PRICE.lower()}",
+            },
+        ).update_geos(showframe=False)
+    ).update_layout(height=450))
+off_map = mapped.filter(pl.col("iso3").is_null())
+Markdown(
+    f"{drawn['reviews'].sum():,} reviews from {drawn.height} countries."
+    + (
+        " Not on the map, having no country code: "
+        + ", ".join(
+            f"{row['origin_country']} ({row['reviews']:,} reviews)"
+            for row in off_map.iter_rows(named=True)
+        )
+        + "."
+        if off_map.height
+        else ""
+    )
+    + " Blends and unknown origins are left out."
+)
+```
+
 # Roasters
 
 ## Row
