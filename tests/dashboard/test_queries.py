@@ -188,10 +188,17 @@ def test_keyword_share_by_year(con: duckdb.DuckDBPyConnection) -> None:
 
     by_year = keyword_share_by_year(con, ["chocolate"], min_year_reviews=1)
 
-    assert by_year.select("year", "reviews", "share").rows() == [
-        (2020, 1, pytest.approx(1 / 3)),
-        (2021, 3, pytest.approx(1.0)),
+    assert by_year.select("year", "reviews", "year_reviews", "share").rows() == [
+        (2020, 1, 3, pytest.approx(1 / 3)),
+        (2021, 3, 3, pytest.approx(1.0)),
     ]
+
+
+def test_keyword_share_by_year_with_no_keywords(con: duckdb.DuckDBPyConnection) -> None:
+    by_year = keyword_share_by_year(con, [], min_year_reviews=1)
+
+    assert by_year.is_empty()
+    assert by_year.columns == ["year", "keyword", "reviews", "year_reviews", "share"]
 
 
 def test_keyword_pairs(con: duckdb.DuckDBPyConnection) -> None:

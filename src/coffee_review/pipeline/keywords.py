@@ -32,6 +32,7 @@ from coffee_review.transforms.keywords import (
     extract_keywords,
     keep_common,
     settle_names,
+    words_tagged_as_people,
 )
 from coffee_review.transforms.lookup_tables import (
     load_allowed_names,
@@ -139,6 +140,7 @@ def run_keywords(
         )
     finally:
         progress.finish()
+    named_words = words_tagged_as_people(found)
     found = keep_common(settle_names(found), min_reviews)
     table = validate_keywords(
         keyword_frame(found.filter(pl.col("drop_reason").is_null())).sort(
@@ -146,7 +148,10 @@ def run_keywords(
         )
     )
     report = build_keywords_report(
-        found, reviews=roasted.height, min_reviews=min_reviews
+        found,
+        reviews=roasted.height,
+        min_reviews=min_reviews,
+        named_words=named_words,
     )
     keywords.write(table, render_keywords_report(report))
     elapsed = clock() - started

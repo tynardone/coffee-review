@@ -42,6 +42,8 @@ class KeywordsReport:
         top: Per field, the commonest kept keywords and their review counts.
         dropped: The commonest dropped keywords: keyword, reason, reviews.
         people: People's names dropped, with review counts.
+        named_words: Keywords tagged as a person somewhere but counted as
+            words: keyword, reviews tagged, reviews counted.
     """
 
     reviews: int
@@ -52,6 +54,7 @@ class KeywordsReport:
     top: dict[str, list[tuple[str, int]]]
     dropped: list[tuple[str, str, int]]
     people: list[tuple[str, int]]
+    named_words: list[tuple[str, int, int]]
 
     def summary(self) -> str:
         """One line for the log."""
@@ -62,7 +65,11 @@ class KeywordsReport:
 
 
 def build_keywords_report(
-    found: pl.DataFrame, *, reviews: int, min_reviews: int
+    found: pl.DataFrame,
+    *,
+    reviews: int,
+    min_reviews: int,
+    named_words: list[tuple[str, int, int]] | None = None,
 ) -> KeywordsReport:
     """Count what was kept and dropped.
 
@@ -70,6 +77,7 @@ def build_keywords_report(
         found: Every keyword found, with ``drop_reason`` (null when kept).
         reviews: How many reviews were read.
         min_reviews: The rarity threshold used.
+        named_words: From ``words_tagged_as_people``, before names are settled.
     """
     kept = found.filter(pl.col("drop_reason").is_null())
     dropped = found.filter(pl.col("drop_reason").is_not_null())
@@ -119,6 +127,7 @@ def build_keywords_report(
         top=top,
         dropped=dropped_rows,
         people=people,
+        named_words=named_words or [],
     )
 
 
@@ -179,14 +188,34 @@ def render_keywords_report(report: KeywordsReport) -> str:
             "## People's names dropped",
             "",
             (
-                "Every keyword the name recogniser tagged as a person. A variety or"
-                " place among them belongs in `keyword_allowed_names.csv`."
+                "Keywords judged to be people's names: tagged as a person in at"
+                " least as many reviews as they'd count in. A variety or place"
+                " among them belongs in `keyword_allowed_names.csv`."
             ),
             "",
             *(
                 ["| Keyword | Reviews |", "|---|---|"]
                 + [f"| {cell(k)} | {n:,} |" for k, n in report.people]
                 if report.people
+                else ["None."]
+            ),
+        ]
+    )
+    sections.append(
+        [
+            "## Tagged as a person, counted as a word",
+            "",
+            (
+                "Keywords the name recogniser tagged as a person in some reviews"
+                " but that count, being counted in more. Most are flavours or"
+                " places; a real name among them belongs in"
+                " `keyword_stopwords.csv`."
+            ),
+            "",
+            *(
+                ["| Keyword | Tagged as a person | Counted |", "|---|---|---|"]
+                + [f"| {cell(k)} | {p:,} | {n:,} |" for k, p, n in report.named_words]
+                if report.named_words
                 else ["None."]
             ),
         ]

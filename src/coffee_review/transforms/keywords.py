@@ -47,10 +47,15 @@ _LINK = re.compile(
     r"(?:https?://|www\.)\S+?(?=[.,;:!?)]*(?:\s|$))"
     r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.\w+"  # an e-mail address
 )
-# Words that negate what follows them in the same sentence ("no bitterness",
-# "without any harshness"); spaCy's ``neg`` dependency catches "not sweet".
-_NEGATION_CUES = frozenset({"no", "not", "without", "never", "nor", "lacks", "lacking"})
+# Lemmas that negate what follows them in the same sentence ("no bitterness",
+# "without any harshness", "lacked sweetness"); "n't" is lemmatised as "not".
+_NEGATION_CUES = frozenset({"no", "not", "without", "never", "neither", "nor", "lack"})
 _NEGATION_WINDOW = 3
+# A keyword in one of these roles is negated when the word it hangs off is
+# ("the cup isn't bitter", "it doesn't have sweetness").
+_GOVERNED = frozenset({"acomp", "attr", "dobj", "nsubj", "oprd", "pobj"})
+# Punctuation trimmed from either end of a word ("floral-", "review‘").
+_EDGE_PUNCTUATION = "-‐–—'\"“”‘’.,;:!?()[]/*"
 # Words trimmed from the start of a noun phrase.
 _LEADING_FILLER = frozenset({"no", "any", "some", "such", "much", "more", "most"})
 _TRIMMED_POS = frozenset({"DET", "PRON", "PUNCT", "SYM", "CCONJ", "ADP"})
@@ -146,6 +151,30 @@ def settle_names(found: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def words_tagged_as_people(found: pl.DataFrame) -> list[tuple[str, int, int]]:
+    """Keywords tagged as a person somewhere that ``settle_names`` counts as words.
+
+    For the report: a real name among them belongs in ``keyword_stopwords.csv``.
+
+    Returns:
+        ``(keyword, reviews tagged as a person, reviews counted)``, commonest
+        first.
+    """
+    person = pl.col("drop_reason") == "person"
+    counted = pl.col("drop_reason").is_null()
+    return [
+        (keyword, as_person, kept)
+        for keyword, as_person, kept in found.group_by("keyword")
+        .agg(
+            pl.col("slug").filter(person).n_unique().alias("as_person"),
+            pl.col("slug").filter(counted).n_unique().alias("counted"),
+        )
+        .filter((pl.col("as_person") > 0) & (pl.col("as_person") < pl.col("counted")))
+        .sort(["counted", "keyword"], descending=[True, False])
+        .iter_rows()
+    ]
+
+
 def keep_common(found: pl.DataFrame, min_reviews: int) -> pl.DataFrame:
     """``found`` with ``drop_reason = "rare"`` on counted keywords in too few reviews.
 
@@ -174,13 +203,14 @@ def _doc_keywords(
     def judged(
         tokens: list[Token], rank: int, start: Token
     ) -> Iterator[tuple[str, int, str | None]]:
-        keyword = " ".join(lemma(token) for token in tokens)
+        keyword = " ".join(w for w in (lemma(token) for token in tokens) if w)
         if not _usable(keyword):
             return
         reason: str | None = None
         if keyword in stopwords:
             reason = "stopword"
-        elif keyword not in allowed_names and all(t.i in people for t in tokens):
+        elif keyword not in allowed_names and any(t.i in people for t in tokens):
+            # One name in a phrase makes the phrase a name ("farmer juan pérez").
             reason = "person"
         elif _negated(tokens, start):
             reason = "negated"
@@ -205,7 +235,8 @@ def _doc_keywords(
 
 
 def _trimmed(chunk: Span) -> list[Token]:
-    tokens = [t for t in chunk if t.pos_ not in {"PUNCT", "SYM"}]
+    # Possessive endings go too: "the world's finest" is "world finest".
+    tokens = [t for t in chunk if t.pos_ not in {"PUNCT", "SYM"} and t.dep_ != "case"]
     while tokens and (
         tokens[0].pos_ in _TRIMMED_POS or tokens[0].lower_ in _LEADING_FILLER
     ):
@@ -214,9 +245,15 @@ def _trimmed(chunk: Span) -> list[Token]:
 
 
 def _negated(tokens: list[Token], start: Token) -> bool:
-    if any(child.dep_ == "neg" for token in tokens for child in token.children):
-        return True
-    if start.lower_ in _NEGATION_CUES:
+    return _cue_before(start) or any(_governed(token) for token in tokens)
+
+
+def _is_cue(token: Token) -> bool:
+    return token.lower_ in _NEGATION_CUES or token.lemma_.lower() in _NEGATION_CUES
+
+
+def _cue_before(start: Token) -> bool:
+    if _is_cue(start):
         return True
     # Look back a few words, but not past punctuation, a conjunction or the
     # sentence's start: "no sugar, chocolate" doesn't negate chocolate.
@@ -225,10 +262,24 @@ def _negated(tokens: list[Token], start: Token) -> bool:
         if i < start.sent.start:
             return False
         token = start.doc[i]
+        if _is_cue(token):
+            return True
         if token.pos_ in {"PUNCT", "CCONJ"}:
             return False
-        if token.lower_ in _NEGATION_CUES:
-            return True
+    return False
+
+
+def _governed(token: Token, depth: int = 0) -> bool:
+    if any(child.dep_ == "neg" for child in token.children):
+        return True
+    head = token.head
+    head_negated = _is_cue(head) or any(c.dep_ == "neg" for c in head.children)
+    if head is not token and token.dep_ in _GOVERNED and head_negated:
+        return True
+    # "without harshness or astringency": the second word shares the first's
+    # negation.
+    if token.dep_ == "conj" and head is not token and depth < 5:
+        return _cue_before(head) or _governed(head, depth + 1)
     return False
 
 
@@ -251,7 +302,7 @@ def _lemmatiser(nlp: Language) -> Callable[[Token], str]:
     def lemma(token: Token) -> str:
         text = token.lemma_
         if token.pos_ == "PROPN" or text != text.lower():
-            return as_noun(token.lower_)
-        return text
+            text = as_noun(token.lower_)
+        return text.strip(_EDGE_PUNCTUATION)
 
     return lemma

@@ -15,6 +15,7 @@ from coffee_review.transforms.keywords import (
     keep_common,
     settle_names,
     strip_links,
+    words_tagged_as_people,
 )
 from coffee_review.transforms.lookup_tables import (
     load_keyword_stopwords,
@@ -296,3 +297,44 @@ def reasons_by_slug(frame: pl.DataFrame) -> dict[str, str | None]:
 
 def test_proper_nouns_ending_in_us_keep_their_ending(nlp: Language) -> None:
     assert "narcissus" in keywords(found(nlp, "Narcissus and Plums."))
+
+
+@pytest.mark.parametrize(
+    ("text", "negated"),
+    [
+        ("The cup isn't bitter.", "bitter"),
+        ("It wasn't harsh at all.", "harsh"),
+        ("It lacked sweetness.", "sweetness"),
+        ("Without harshness or astringency.", "astringency"),
+        ("Neither bitter nor sour.", "sour"),
+    ],
+)
+def test_more_negations(nlp: Language, text: str, negated: str) -> None:
+    assert reasons(found(nlp, text)).get(negated, "negated") == "negated"
+
+
+def test_punctuation_trimmed_from_keywords(nlp: Language) -> None:
+    frame = found(nlp, "Floral- and cocoa-toned. The world’s finest; the world's best.")
+    words = keywords(frame)
+    assert not {k for k in words if k[0] in "-‘’'" or k[-1] in "-‘’'."}
+    assert "floral" in words
+    assert not {k for k in words if "’" in k or "'s" in k}
+
+
+def test_phrase_holding_a_person_is_dropped(nlp: Language) -> None:
+    frame = found(nlp, "Produced by farmer Juan Pérez in Huila.", field="notes")
+    assert not {k for k in counted(frame) if "juan" in k or "pérez" in k}
+
+
+def test_words_tagged_as_people_lists_what_settle_names_keeps() -> None:
+    rows = pl.DataFrame(
+        {
+            "slug": ["a", "b", "c", "d", "e"],
+            "field": ["notes"] * 5,
+            "keyword": ["jose", "jose", "jose", "perry", "perry"],
+            "kind": ["noun"] * 5,
+            "drop_reason": [None, None, "person", "person", None],
+        }
+    )
+
+    assert words_tagged_as_people(rows) == [("jose", 1, 2)]

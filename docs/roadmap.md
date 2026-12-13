@@ -207,8 +207,8 @@ as the base for price prediction, clustering and statistics
 - [x] `review_keywords` in gold, tested against `reviews`
 - [x] A Keywords dashboard page: commonest keywords per field, the top five
   by year, keywords found together, rating and price with and without each
-- [x] First real run (2026-12-12): 2,646 keywords over all 9,354 reviews
-  (426,657 rows). "Acidity" is in about 31% of tasting notes before 2010
+- [x] First real run (2026-12-12): 2,587 keywords over all 9,354 reviews
+  (423,288 rows). "Acidity" is in about 31% of tasting notes before 2010
   and about 78% from 2010 on; "rich" falls from about 35% to 16% after 2015.
 - [ ] Published on GitHub Pages
 

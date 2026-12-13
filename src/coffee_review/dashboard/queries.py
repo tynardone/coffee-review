@@ -309,10 +309,13 @@ def keyword_share_by_year(
 ) -> pl.DataFrame:
     """Each tasting-note keyword's share of a year's reviews.
 
-    Returns ``year, keyword, reviews, share``. Years with fewer than
+    Returns ``year, keyword, reviews, year_reviews, share``: ``year_reviews``
+    is how many reviews the year has. Years with fewer than
     ``min_year_reviews`` reviews are left out: one review in 1997 is 100%.
+    No keywords give no rows.
     """
     listed = ", ".join(f"'{_quoted(k)}'" for k in keywords) or "null"
+    nothing = "" if keywords else "where false"
     return _frame(
         con,
         f"""
@@ -328,6 +331,7 @@ def keyword_share_by_year(
             y.year,
             w.keyword,
             count(distinct k.slug)::integer as reviews,
+            y.total::integer as year_reviews,
             count(distinct k.slug) / y.total as share
         from years y
         cross join words w
@@ -336,6 +340,7 @@ def keyword_share_by_year(
             on k.slug = r.slug
             and k.keyword = w.keyword
             and k.field = 'blind_assessment'
+        {nothing}
         group by y.year, w.keyword, y.total
         order by w.keyword, y.year
         """,

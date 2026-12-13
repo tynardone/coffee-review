@@ -486,35 +486,54 @@ Markdown(
 #| title: The five commonest tasting-note keywords, by year
 top_five = q.keyword_share(con, "blind_assessment", n=5)["keyword"].to_list()
 by_year = q.keyword_share_by_year(con, top_five)
-display(style(
-    px.line(
-        by_year,
-        x="year",
-        y="share",
-        facet_col="keyword",
-        facet_col_wrap=3,
-        markers=True,
-        hover_data=["reviews"],
-        labels={"share": "Share", "year": "", "keyword": "keyword"},
-    ).update_yaxes(tickformat=".0%").update_layout(showlegend=False)
-))
-Markdown("Years with fewer than 50 reviews are left out.")
+if by_year.is_empty():
+    shown = Markdown("Not enough reviews: no year has 50 or more.")
+else:
+    display(style(
+        px.line(
+            by_year,
+            x="year",
+            y="share",
+            facet_col="keyword",
+            facet_col_wrap=3,
+            markers=True,
+            hover_data=["reviews", "year_reviews"],
+            labels={
+                "share": "Share",
+                "year": "",
+                "keyword": "keyword",
+                "reviews": "Reviews with it",
+                "year_reviews": "Reviews that year",
+            },
+        ).update_yaxes(tickformat=".0%").update_layout(showlegend=False)
+    ))
+    years = by_year.unique("year")
+    shown = Markdown(
+        f"Share of each year's reviews whose tasting note has the keyword:"
+        f" {years['year_reviews'].sum():,} reviews over {years.height} years,"
+        f" {years['year'].min()}–{years['year'].max()}. Years with fewer than 50"
+        " reviews are left out."
+    )
+shown
 ```
 
 ```{python}
 #| title: Tasting-note keywords found together
 pairs_found = q.keyword_pairs(con)
-display(
-    table(
-        pairs_found.with_columns(pl.col("lift").round(1)),
-        {
-            "keyword_a": "Keyword",
-            "keyword_b": "With",
-            "both": "Reviews with both",
-            "lift": "Times more often than chance",
-        },
+if pairs_found.is_empty():
+    display(Markdown("No two keywords are found together in 20 or more reviews."))
+else:
+    display(
+        table(
+            pairs_found.with_columns(pl.col("lift").round(1)),
+            {
+                "keyword_a": "Keyword",
+                "keyword_b": "With",
+                "both": "Reviews with both",
+                "lift": "Times more often than chance",
+            },
+        )
     )
-)
 Markdown(
     "Among the 50 commonest tasting-note keywords, pairs in at least 20"
     " reviews, ranked by how many times more often they appear together than"

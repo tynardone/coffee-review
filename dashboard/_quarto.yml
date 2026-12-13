@@ -10,7 +10,8 @@ website:
   page-footer:
     center: >-
       Data: [coffeereview.com](https://www.coffeereview.com/). This dashboard
-      shows scores, prices and names only, never the reviews' text. Built
+      shows scores, prices, names and keywords only, never the
+      reviews' text. Built
       with [coffee-review](https://github.com/tynardone/coffee-review).
 
 execute:

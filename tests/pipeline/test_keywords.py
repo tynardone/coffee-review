@@ -96,6 +96,7 @@ def test_report_sections(nlp: Language) -> None:
         "## Reviews with no keywords",
         "## Dropped keywords",
         "## People's names dropped",
+        "## Tagged as a person, counted as a word",
     ):
         assert heading in report
     assert "maria gonzalez" in report
