@@ -12,6 +12,7 @@ format:
 # tables that `coffee-review gold` builds. COFFEE_REVIEW_GOLD_PATH points
 # elsewhere (CI renders from synthetic data).
 import os
+from datetime import date
 from pathlib import Path
 
 import plotly.express as px
@@ -41,10 +42,13 @@ LABELS = {
 
 
 def table(
-    frame: pl.DataFrame, headers: dict[str, str], links: dict[str, str] | None = None
+    frame: pl.DataFrame,
+    headers: dict[str, str],
+    links: dict[str, str] | None = None,
+    decimals: dict[str, int] | None = None,
 ) -> Markdown:
     """A Markdown table, scraped text escaped (coffee_review.dashboard.markdown)."""
-    return Markdown(markdown_table(frame, headers, links=links))
+    return Markdown(markdown_table(frame, headers, links=links, decimals=decimals))
 
 
 def style(figure):  # noqa: ANN001, ANN201 (plotly figures are untyped)
@@ -119,7 +123,7 @@ Markdown(
     f" {summary.green_reviews:,} green-coffee reviews, which aren't charted"
     f" here. Prices are per 100 g in {year} US dollars: converted from the"
     " stated currency on the review's month, then adjusted for US inflation"
-    " (CPI-U)."
+    f" (CPI-U). Built on {date.today():%-d %B %Y}."
 )
 ```
 
@@ -463,8 +467,8 @@ def keyword_bars(field: str):  # noqa: ANN201 (plotly figures are untyped)
         margin={"l": 8 * share["keyword"].str.len_chars().max() + 20},
     ))
     return Markdown(
-        f"Share of all {summary.reviews:,} roasted reviews whose"
-        f" {FIELDS[field].lower()} has the keyword. Keywords are found by a"
+        f"Share of all {summary.reviews:,} roasted reviews with the keyword in"
+        f" the {FIELDS[field].lower()}. Keywords are found by a"
         " language parser (spaCy); people's names are left out."
     )
 ```
@@ -492,8 +496,9 @@ Markdown(
     f"{covered:,} of {summary.reviews:,} roasted reviews have at least one"
     " keyword. A keyword is a noun phrase (\"dark chocolate\"), a noun"
     " (\"cedar\") or a describing word (\"juicy\"), in its dictionary form."
-    " Keywords said only in the negative (\"no bitterness\") don't count, nor"
-    " do words found in fewer than 20 reviews. The tasting note is the"
+    " Keywords said only in the negative (\"no bitterness\") don't count."
+    f" Every keyword is found in at least {q.keyword_min_reviews(con):,}"
+    " reviews. The tasting note is the"
     " review's description of the cup; the notes describe the coffee's origin,"
     " processing and roaster. Only keywords are published, never the review"
     " text."
@@ -507,7 +512,9 @@ Markdown(
 top_five = q.keyword_share(con, "blind_assessment", n=5)["keyword"].to_list()
 by_year = q.keyword_share_by_year(con, top_five)
 if by_year.is_empty():
-    shown = Markdown("Not enough reviews: no year has 50 or more.")
+    shown = Markdown(
+        f"Not enough reviews: no year has {q.MIN_YEAR_REVIEWS} or more."
+    )
 else:
     display(style(
         px.line(
@@ -531,8 +538,8 @@ else:
     shown = Markdown(
         f"Share of each year's reviews whose tasting note has the keyword:"
         f" {years['year_reviews'].sum():,} reviews over {years.height} years,"
-        f" {years['year'].min()}–{years['year'].max()}. Years with fewer than 50"
-        " reviews are left out."
+        f" {years['year'].min()}–{years['year'].max()}. Years with fewer than"
+        f" {q.MIN_YEAR_REVIEWS} reviews are left out."
     )
 shown
 ```
@@ -541,22 +548,26 @@ shown
 #| title: Tasting-note keywords found together
 pairs_found = q.keyword_pairs(con)
 if pairs_found.is_empty():
-    display(Markdown("No two keywords are found together in 20 or more reviews."))
+    display(Markdown(
+        f"No two keywords are found together in {q.PAIR_MIN_BOTH} or more reviews."
+    ))
 else:
     display(
         table(
-            pairs_found.with_columns(pl.col("lift").round(1)),
+            pairs_found,
             {
                 "keyword_a": "Keyword",
                 "keyword_b": "With",
                 "both": "Reviews with both",
                 "lift": "Times more often than chance",
             },
+            decimals={"lift": 1},
         )
     )
 Markdown(
-    "Among the 50 commonest tasting-note keywords, pairs in at least 20"
-    " reviews, ranked by how many times more often they appear together than"
+    f"Among the {q.PAIR_TOP} commonest tasting-note keywords, pairs in at least"
+    f" {q.PAIR_MIN_BOTH} reviews, ranked by how many times more often they"
+    " appear together than"
     " if they were unrelated. Words from one phrase (\"black cherry\") don't"
     " count as a pair."
 )

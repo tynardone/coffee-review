@@ -139,14 +139,22 @@ BOTTOM_LINE_ROWS: tuple[tuple[str, str, str, str], ...] = (
 KEYWORD_FIXTURE_ROWS = len(KEYWORD_ROWS) + len(BOTTOM_LINE_ROWS)
 
 
-def write_fixture_keywords(data_dir: Path, *, bottom_line: bool = True) -> None:
+def write_fixture_keywords(
+    data_dir: Path, *, bottom_line: bool = True, every_review: bool = False
+) -> None:
     """Write the synthetic keyword table under ``data_dir/keywords``.
 
     Args:
         data_dir: The data folder (the table goes in its ``keywords/``).
         bottom_line: False leaves out the bottom-line keywords.
+        every_review: True adds ``sweetness`` to every review's tasting note.
     """
     rows = KEYWORD_ROWS + (BOTTOM_LINE_ROWS if bottom_line else ())
+    if every_review:
+        rows += tuple(
+            (str(row["slug"]), "blind_assessment", "sweetness", "noun")
+            for row in ROASTED
+        )
     frame = keyword_frame(
         pl.DataFrame(rows, schema=["slug", "field", "keyword", "kind"], orient="row")
     )

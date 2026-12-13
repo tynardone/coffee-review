@@ -37,3 +37,13 @@ def test_table_cells() -> None:
         "|---|---|---|",
         r"| [A \[b\] \| c](https://www.coffeereview.com/review/a/) | 1,234.50 | – |",
     ]
+
+
+def test_table_decimals_per_column() -> None:
+    frame = pl.DataFrame({"lift": [6.7], "price": [1.5]})
+
+    table = markdown_table(
+        frame, {"lift": "Lift", "price": "Price"}, decimals={"lift": 1}
+    )
+
+    assert "| 6.7 | 1.50 |" in table

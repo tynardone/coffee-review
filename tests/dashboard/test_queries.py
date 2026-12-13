@@ -13,6 +13,7 @@ from coffee_review.dashboard.queries import (
     Overview,
     connect,
     correlations,
+    keyword_min_reviews,
     keyword_pairs,
     keyword_rating_price,
     keyword_share,
@@ -224,6 +225,36 @@ def test_keyword_rating_price(con: duckdb.DuckDBPyConnection) -> None:
         "priced_without": 0,
         "price_without": None,
     }
+
+
+def test_keyword_min_reviews(con: duckdb.DuckDBPyConnection) -> None:
+    assert keyword_min_reviews(con) == 1  # geisha: review c only
+
+
+def test_a_keyword_in_every_review(tmp_path: Path) -> None:
+    write_fixture_enriched(tmp_path)
+    write_fixture_keywords(tmp_path, every_review=True)
+    path = tmp_path / "gold" / "coffee.duckdb"
+    run_gold(
+        enriched_dir=tmp_path / "enriched",
+        keywords_dir=tmp_path / "keywords",
+        gold_path=path,
+        base_year=2025,
+    )
+    with connect(path) as connection:
+        share = keyword_share(connection, "blind_assessment").filter(
+            pl.col("keyword") == "sweetness"
+        )
+        row = (
+            keyword_rating_price(connection, "blind_assessment")
+            .filter(pl.col("keyword") == "sweetness")
+            .row(0, named=True)
+        )
+
+    assert share["share"].item() == 1.0
+    assert row["rating_without"] is None
+    assert row["price_without"] is None
+    assert row["priced_without"] == 0
 
 
 def test_a_field_with_no_keywords(tmp_path: Path) -> None:

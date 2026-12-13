@@ -28,6 +28,7 @@ def markdown_table(
     headers: dict[str, str],
     *,
     links: dict[str, str] | None = None,
+    decimals: dict[str, int] | None = None,
 ) -> str:
     """A Markdown table of ``frame``'s columns named in ``headers``.
 
@@ -35,11 +36,13 @@ def markdown_table(
         frame: The rows to show.
         headers: Column name → header text (ours, not escaped), in order.
         links: Text column → URL column; that column's text links to the URL.
+        decimals: Column → decimal places for its floats (default two).
 
     Returns:
         The table: text escaped, floats as ``1,234.50``, nulls as ``–``.
     """
     links = links or {}
+    decimals = decimals or {}
     lines = [
         "| " + " | ".join(headers.values()) + " |",
         "|" + "---|" * len(headers),
@@ -47,7 +50,7 @@ def markdown_table(
     for row in frame.iter_rows(named=True):
         cells = []
         for name in headers:
-            cell = _cell(row[name])
+            cell = _cell(row[name], decimals.get(name, 2))
             if name in links and row[name] is not None:
                 url = str(row[links[name]]).replace(")", "%29").replace(" ", "%20")
                 cell = f"[{cell}]({url})"
@@ -56,9 +59,9 @@ def markdown_table(
     return "\n".join(lines)
 
 
-def _cell(value: object) -> str:
+def _cell(value: object, places: int = 2) -> str:
     if value is None:
         return "–"
     if isinstance(value, float):
-        return f"{value:,.2f}"
+        return f"{value:,.{places}f}"
     return escape(str(value))

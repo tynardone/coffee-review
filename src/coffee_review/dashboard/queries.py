@@ -38,6 +38,11 @@ SCORES = (
 AGTRON = ("agtron_whole", "agtron_ground")
 BLEND = "Multiple"
 
+# Thresholds the charts use; captions read these rather than repeat them.
+MIN_YEAR_REVIEWS = 50  # a year with fewer reviews isn't charted on its own
+PAIR_TOP = 50  # keyword pairs are looked for among this many commonest keywords
+PAIR_MIN_BOTH = 20  # and must be found together in at least this many reviews
+
 # Reviews whose price can go on a per-100 g chart.
 PRICED = "price_conversion = 'converted' and price_per_100g_real is not null"
 # An origin that's a country (not unknown, not a blend).
@@ -301,11 +306,26 @@ def keywords_covered(con: duckdb.DuckDBPyConnection) -> int:
     return int(count)
 
 
+def keyword_min_reviews(con: duckdb.DuckDBPyConnection) -> int:
+    """The fewest reviews any keyword is found in (all fields together)."""
+    [(count,)] = con.sql(
+        """
+        select coalesce(min(reviews), 0)::integer
+        from (
+            select count(distinct slug) as reviews
+            from review_keywords
+            group by keyword
+        )
+        """
+    ).fetchall()
+    return int(count)
+
+
 def keyword_share_by_year(
     con: duckdb.DuckDBPyConnection,
     keywords: list[str],
     *,
-    min_year_reviews: int = 50,
+    min_year_reviews: int = MIN_YEAR_REVIEWS,
 ) -> pl.DataFrame:
     """Each tasting-note keyword's share of a year's reviews.
 
@@ -349,9 +369,9 @@ def keyword_share_by_year(
 
 def keyword_pairs(
     con: duckdb.DuckDBPyConnection,
-    top: int = 50,
+    top: int = PAIR_TOP,
     n: int = 20,
-    min_both: int = 20,
+    min_both: int = PAIR_MIN_BOTH,
 ) -> pl.DataFrame:
     """Tasting-note keywords found together more often than chance.
 
