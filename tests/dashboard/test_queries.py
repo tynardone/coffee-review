@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
+import polars as pl
 import pytest
 
 from coffee_review.dashboard.queries import (
@@ -12,6 +13,11 @@ from coffee_review.dashboard.queries import (
     Overview,
     connect,
     correlations,
+    keyword_pairs,
+    keyword_rating_price,
+    keyword_share,
+    keyword_share_by_year,
+    keywords_covered,
     median_price_by_year,
     most_expensive,
     overview,
@@ -32,6 +38,7 @@ from tests.gold_fixture import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
     import duckdb
 
@@ -154,3 +161,97 @@ def test_correlations_count_pairs(con: duckdb.DuckDBPyConnection) -> None:
     assert table["agtron_ground"]["reviews"] == 3
     assert table["with_milk"]["reviews"] == 0
     assert table["with_milk"]["spearman"] is None
+
+
+# --- keywords (fixture: chocolate in a, b, c, f; blood orange and orange in
+# b, c; juicy in a, b; geisha in c and natural in b, c (notes); sweet in a, d
+# (bottom line); six reviews, e has no keywords)
+
+
+def test_keyword_share(con: duckdb.DuckDBPyConnection) -> None:
+    share = keyword_share(con, "blind_assessment")
+
+    assert share.row(0, named=True) == {
+        "keyword": "chocolate",
+        "reviews": 4,
+        "share": pytest.approx(4 / 6),
+    }
+    assert keyword_share(con, "notes", n=1)["keyword"].to_list() == ["natural"]
+
+
+def test_keywords_covered(con: duckdb.DuckDBPyConnection) -> None:
+    assert keywords_covered(con) == 5
+
+
+def test_keyword_share_by_year(con: duckdb.DuckDBPyConnection) -> None:
+    assert keyword_share_by_year(con, ["chocolate"]).is_empty()  # years < 50
+
+    by_year = keyword_share_by_year(con, ["chocolate"], min_year_reviews=1)
+
+    assert by_year.select("year", "reviews", "share").rows() == [
+        (2020, 1, pytest.approx(1 / 3)),
+        (2021, 3, pytest.approx(1.0)),
+    ]
+
+
+def test_keyword_pairs(con: duckdb.DuckDBPyConnection) -> None:
+    pairs = keyword_pairs(con, top=50, min_both=2)
+    found = {(a, b): (both, lift) for a, b, both, lift in pairs.iter_rows()}
+
+    assert found[("blood orange", "chocolate")] == (2, pytest.approx(1.5))
+    assert ("blood orange", "orange") not in found  # a phrase and its own word
+    assert all(both >= 2 for both, _ in found.values())
+
+
+def test_keyword_rating_price(con: duckdb.DuckDBPyConnection) -> None:
+    rows = keyword_rating_price(con, "blind_assessment")
+    chocolate = rows.filter(pl.col("keyword") == "chocolate").row(0, named=True)
+
+    assert chocolate == {
+        "keyword": "chocolate",
+        "with_reviews": 4,
+        "rating_with": 91.5,
+        "rating_without": 93.0,
+        "priced_with": 4,
+        "price_with": 26.0,
+        "priced_without": 0,
+        "price_without": None,
+    }
+
+
+def test_a_field_with_no_keywords(tmp_path: Path) -> None:
+    write_fixture_enriched(tmp_path)
+    write_fixture_keywords(tmp_path, bottom_line=False)
+    path = tmp_path / "gold" / "coffee.duckdb"
+    run_gold(
+        enriched_dir=tmp_path / "enriched",
+        keywords_dir=tmp_path / "keywords",
+        gold_path=path,
+        base_year=2025,
+    )
+    with connect(path) as connection:
+        assert keyword_share(connection, "bottom_line").is_empty()
+        assert keyword_rating_price(connection, "bottom_line").is_empty()
+
+
+def test_keyword_pairs_skip_words_of_one_phrase() -> None:
+    import duckdb as db
+
+    with db.connect() as connection:
+        connection.sql("create table reviews as select unnest(['x', 'y', 'z']) as slug")
+        connection.sql(
+            """
+            create table review_keywords as
+            select * from (values
+                ('x', 'blind_assessment', 'black cherry', 'phrase'),
+                ('x', 'blind_assessment', 'black', 'adjective'),
+                ('x', 'blind_assessment', 'cherry', 'noun'),
+                ('y', 'blind_assessment', 'black', 'adjective'),
+                ('y', 'blind_assessment', 'cherry', 'noun')
+            ) as t(slug, field, keyword, kind)
+            """
+        )
+        pairs = keyword_pairs(connection, top=50, min_both=1)
+
+    found = {(a, b): both for a, b, both, _ in pairs.iter_rows()}
+    assert found[("black", "cherry")] == 1  # only y: in x they're one phrase

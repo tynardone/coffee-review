@@ -264,3 +264,212 @@ def correlations(con: duckdb.DuckDBPyConnection) -> pl.DataFrame:
     return pl.DataFrame(
         rows, schema={"score": pl.String, "spearman": pl.Float64, "reviews": pl.Int64}
     )
+
+
+# --- keywords (the review_keywords table; ``field`` is blind_assessment for the
+# tasting note, notes, or bottom_line)
+
+
+def keyword_share(
+    con: duckdb.DuckDBPyConnection, field: str, n: int = 30
+) -> pl.DataFrame:
+    """The ``n`` commonest keywords in ``field``: ``keyword, reviews, share``.
+
+    ``share`` is of all roasted reviews.
+    """
+    return _frame(
+        con,
+        f"""
+        select
+            keyword,
+            count(distinct slug)::integer as reviews,
+            count(distinct slug) / (select count(*) from reviews) as share
+        from review_keywords
+        where field = '{_field(field)}'
+        group by keyword
+        order by reviews desc, keyword
+        limit {int(n)}
+        """,
+    )
+
+
+def keywords_covered(con: duckdb.DuckDBPyConnection) -> int:
+    """How many reviews have at least one keyword."""
+    [(count,)] = con.sql(
+        "select count(distinct slug)::integer from review_keywords"
+    ).fetchall()
+    return int(count)
+
+
+def keyword_share_by_year(
+    con: duckdb.DuckDBPyConnection,
+    keywords: list[str],
+    *,
+    min_year_reviews: int = 50,
+) -> pl.DataFrame:
+    """Each tasting-note keyword's share of a year's reviews.
+
+    Returns ``year, keyword, reviews, share``. Years with fewer than
+    ``min_year_reviews`` reviews are left out: one review in 1997 is 100%.
+    """
+    listed = ", ".join(f"'{_quoted(k)}'" for k in keywords) or "null"
+    return _frame(
+        con,
+        f"""
+        with years as (
+            select review_year as year, count(*) as total
+            from reviews
+            where review_year is not null
+            group by review_year
+            having count(*) >= {int(min_year_reviews)}
+        ),
+        words as (select unnest([{listed}]) as keyword)
+        select
+            y.year,
+            w.keyword,
+            count(distinct k.slug)::integer as reviews,
+            count(distinct k.slug) / y.total as share
+        from years y
+        cross join words w
+        left join reviews r on r.review_year = y.year
+        left join review_keywords k
+            on k.slug = r.slug
+            and k.keyword = w.keyword
+            and k.field = 'blind_assessment'
+        group by y.year, w.keyword, y.total
+        order by w.keyword, y.year
+        """,
+    )
+
+
+def keyword_pairs(
+    con: duckdb.DuckDBPyConnection,
+    top: int = 50,
+    n: int = 20,
+    min_both: int = 20,
+) -> pl.DataFrame:
+    """Tasting-note keywords found together more often than chance.
+
+    Among the ``top`` commonest tasting-note keywords, pairs in at least
+    ``min_both`` reviews, ranked by lift: how many times more often they
+    appear together than if they were unrelated. A phrase is never paired
+    with one of its own words (``juicy acidity`` and ``acidity``), and a
+    review doesn't count for two words that came from one phrase in it.
+
+    Returns:
+        ``keyword_a, keyword_b, both, lift``.
+    """
+    return _frame(
+        con,
+        f"""
+        with tasting as (
+            select distinct slug, keyword
+            from review_keywords
+            where field = 'blind_assessment'
+        ),
+        common as (
+            select keyword, count(*) as reviews
+            from tasting
+            group by keyword
+            order by reviews desc, keyword
+            limit {int(top)}
+        ),
+        total as (select count(*) as n from reviews),
+        phrases as (
+            select slug, keyword
+            from review_keywords
+            where field = 'blind_assessment' and kind = 'phrase'
+        )
+        select
+            a.keyword as keyword_a,
+            b.keyword as keyword_b,
+            count(*)::integer as "both",
+            (count(*) / total.n) / ((ca.reviews / total.n) * (cb.reviews / total.n))
+                as lift
+        from tasting a
+        join tasting b on a.slug = b.slug and a.keyword < b.keyword
+        join common ca on ca.keyword = a.keyword
+        join common cb on cb.keyword = b.keyword
+        cross join total
+        where not (' ' || a.keyword || ' ' like '% ' || b.keyword || ' %')
+          and not (' ' || b.keyword || ' ' like '% ' || a.keyword || ' %')
+          -- Not when one phrase in the review holds both words ("black
+          -- cherry" gives black and cherry): that's one mention, not a pair.
+          and not exists (
+              select 1 from phrases p
+              where p.slug = a.slug
+                and ' ' || p.keyword || ' ' like '% ' || a.keyword || ' %'
+                and ' ' || p.keyword || ' ' like '% ' || b.keyword || ' %'
+          )
+        group by a.keyword, b.keyword, ca.reviews, cb.reviews, total.n
+        having count(*) >= {int(min_both)}
+        order by lift desc, "both" desc, keyword_a, keyword_b
+        limit {int(n)}
+        """,
+    )
+
+
+def keyword_rating_price(
+    con: duckdb.DuckDBPyConnection, field: str, n: int = 20
+) -> pl.DataFrame:
+    """Median rating and price of reviews with and without each common keyword.
+
+    For the ``n`` commonest keywords in ``field``. Prices are converted, per
+    100 g, in reference-year dollars; ``priced_*`` say how many reviews each
+    median covers (null when none).
+
+    Returns:
+        ``keyword, with_reviews, rating_with, rating_without, priced_with,
+        price_with, priced_without, price_without``.
+    """
+    return _frame(
+        con,
+        f"""
+        with common as (
+            select keyword, count(distinct slug) as reviews
+            from review_keywords
+            where field = '{_field(field)}'
+            group by keyword
+            order by reviews desc, keyword
+            limit {int(n)}
+        ),
+        marked as (
+            select
+                c.keyword,
+                c.reviews,
+                r.rating,
+                case when {PRICED} then r.price_per_100g_real end as price,
+                exists (
+                    select 1 from review_keywords k
+                    where k.slug = r.slug
+                      and k.keyword = c.keyword
+                      and k.field = '{_field(field)}'
+                ) as has
+            from common c
+            cross join reviews r
+        )
+        select
+            keyword,
+            reviews::integer as with_reviews,
+            median(rating) filter (where has)::double as rating_with,
+            median(rating) filter (where not has)::double as rating_without,
+            count(price) filter (where has)::integer as priced_with,
+            median(price) filter (where has)::double as price_with,
+            count(price) filter (where not has)::integer as priced_without,
+            median(price) filter (where not has)::double as price_without
+        from marked
+        group by keyword, reviews
+        order by reviews desc, keyword
+        """,
+    )
+
+
+def _field(field: str) -> str:
+    if field not in {"blind_assessment", "notes", "bottom_line"}:
+        msg = f"unknown keyword field: {field}"
+        raise ValueError(msg)
+    return field
+
+
+def _quoted(text: str) -> str:
+    return text.replace("'", "''")
