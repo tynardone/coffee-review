@@ -268,6 +268,11 @@ Designed when reached, each from the keywords and the gold tables.
     once read.
 - **M9c.** Cluster the coffees by keywords and possibly other metrics; try
   text embeddings alongside, to compare.
+  - [x] Flavour families from tasting-note keywords: a narrative notebook,
+    `notebooks/flavour_clusters.py`, with the tested pieces in
+    `src/coffee_review/analysis/flavour.py` (see
+    [the explainer](explainers/flavour-clusters.md)).
+  - [ ] The same with text embeddings, compared with the keyword families.
 - **M9d.** Statistics: has price risen over time, does it differ between
   origin countries, which metrics or keywords go with higher prices.
 
