@@ -69,6 +69,7 @@ def run(
         batch_size=8,
         stopwords=frozenset({"coffee"}),
         allowed_names=frozenset({"geisha"}),
+        filler_heads=frozenset(),
         progress=progress or RecordingProgress(),
     )
     return keywords
@@ -136,6 +137,7 @@ def test_summary_line(nlp: Language) -> None:
         batch_size=8,
         stopwords=frozenset({"coffee"}),
         allowed_names=frozenset(),
+        filler_heads=frozenset(),
         progress=RecordingProgress(),
     )
     rows = keywords.read_table().height

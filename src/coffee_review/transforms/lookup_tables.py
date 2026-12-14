@@ -224,6 +224,16 @@ def load_keyword_stopwords() -> frozenset[str]:
     )
 
 
+def load_keyword_filler_heads() -> frozenset[str]:
+    """Nouns dropped from the end of a keyword phrase ("floral note" → floral).
+
+    From ``keyword_filler_heads.csv``.
+    """
+    return frozenset(
+        row["keyword"].strip().lower() for row in _read_csv("keyword_filler_heads.csv")
+    )
+
+
 def load_allowed_names() -> frozenset[str]:
     """Keywords the name recogniser tags as people that aren't (varieties, places).
 

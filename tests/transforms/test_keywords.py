@@ -18,6 +18,7 @@ from coffee_review.transforms.keywords import (
     words_tagged_as_people,
 )
 from coffee_review.transforms.lookup_tables import (
+    load_keyword_filler_heads,
     load_keyword_stopwords,
 )
 
@@ -43,7 +44,11 @@ def found(
         schema={"slug": pl.String, "field": pl.String, "text": pl.String},
     )
     return extract_keywords(
-        texts, nlp, stopwords=stopwords, allowed_names=allowed_names
+        texts,
+        nlp,
+        stopwords=stopwords,
+        allowed_names=allowed_names,
+        filler_heads=load_keyword_filler_heads(),
     )
 
 
@@ -52,7 +57,22 @@ def keywords(frame: pl.DataFrame) -> set[str]:
 
 
 def counted(frame: pl.DataFrame) -> set[str]:
-    return keywords(frame.filter(pl.col("drop_reason").is_null()))
+    """Keywords counted in their own right (not a phrase's held-back words)."""
+    return keywords(
+        frame.filter(pl.col("drop_reason").is_null() & pl.col("part_of").is_null())
+    )
+
+
+def parts(frame: pl.DataFrame) -> dict[str, set[str]]:
+    """Each phrase's held-back words."""
+    out: dict[str, set[str]] = {}
+    for keyword, phrase in (
+        frame.filter(pl.col("part_of").is_not_null())
+        .select("keyword", "part_of")
+        .iter_rows()
+    ):
+        out.setdefault(phrase, set()).add(keyword)
+    return out
 
 
 def reasons(frame: pl.DataFrame) -> dict[str, str | None]:
@@ -72,18 +92,16 @@ def test_tasting_list(nlp: Language) -> None:
         ("honey", "noun"),
         ("lavender", "noun"),
         ("blood orange", "phrase"),
-        ("orange", "noun"),
         ("juicy acidity", "phrase"),
-        ("acidity", "noun"),
-        ("juicy", "adjective"),
     } <= set(kinds(frame).items())
-    assert counted(frame) == keywords(frame)
+    assert not {"orange", "juicy", "acidity"} & counted(frame)
 
 
 def test_prose_notes(nlp: Language) -> None:
     frame = found(nlp, "This Geisha variety was dried as a natural.", field="notes")
 
-    assert {"geisha variety", "variety", "natural"} <= keywords(frame)
+    assert {"geisha variety", "natural"} <= keywords(frame)
+    assert parts(frame)["geisha variety"] == {"variety"}
     assert set(frame["field"]) == {"notes"}
 
 
@@ -101,9 +119,14 @@ def test_negation_dropped(nlp: Language) -> None:
 
 def test_negated_but_also_said_plainly(nlp: Language) -> None:
     frame = found(nlp, "No bitterness. A gentle bitterness.")
+    own = frame.filter(pl.col("part_of").is_null())
+    held = frame.filter(pl.col("part_of") == "gentle bitterness")
 
-    assert reasons(frame)["bitterness"] is None
-    assert frame["keyword"].to_list().count("bitterness") == 1
+    # The plain mention is the phrase; its held-back word isn't negated, so
+    # if the phrase is too rare to keep, bitterness still counts.
+    assert reasons(own)["gentle bitterness"] is None
+    assert reasons(own)["bitterness"] == "negated"
+    assert reasons(held)["bitterness"] is None
 
 
 def test_stopword_is_exact(nlp: Language) -> None:
@@ -171,7 +194,11 @@ def test_one_row_per_field(nlp: Language) -> None:
         }
     )
     frame = extract_keywords(
-        texts, nlp, stopwords=frozenset(), allowed_names=frozenset()
+        texts,
+        nlp,
+        stopwords=frozenset(),
+        allowed_names=frozenset(),
+        filler_heads=frozenset(),
     )
 
     assert sorted(frame["field"].to_list()) == ["blind_assessment", "notes"]
@@ -187,6 +214,7 @@ def test_on_text_called_per_row(nlp: Language) -> None:
         nlp,
         stopwords=frozenset(),
         allowed_names=frozenset(),
+        filler_heads=frozenset(),
         on_text=lambda: calls.append(None),
     )
 
@@ -352,3 +380,46 @@ def test_review_and_retail_boilerplate_are_stopwords() -> None:
     assert {"three part milk", "wholesale", "fruit skin", "exceptional coffee"} <= (
         load_keyword_stopwords()
     )
+
+
+def test_phrase_counts_once_as_itself(nlp: Language) -> None:
+    frame = found(nlp, "Dark chocolate, cocoa nib and brisk acidity.")
+
+    assert {"dark chocolate", "cocoa nib", "brisk acidity"} <= counted(frame)
+    assert not {"dark", "chocolate", "nib", "brisk"} & counted(frame)
+    assert parts(frame)["dark chocolate"] == {"chocolate", "dark"}
+
+
+def test_degree_words_dropped_from_phrases(nlp: Language) -> None:
+    frame = found(nlp, "A lightly syrupy mouthfeel and a very full body.")
+
+    assert "syrupy mouthfeel" in counted(frame)
+    assert not any("lightly" in k or "very" in k for k in keywords(frame))
+
+
+def test_filler_heads_stripped(nlp: Language) -> None:
+    frame = found(nlp, "Floral notes and a chocolate tone.")
+
+    assert {"floral", "chocolate"} <= counted(frame)
+    assert not any(k.endswith((" note", " tone")) for k in keywords(frame))
+
+
+def test_word_alone_still_counts(nlp: Language) -> None:
+    frame = found(nlp, "Dark chocolate. The cup is dark and rich.")
+
+    assert {"dark chocolate", "dark"} <= counted(frame)
+
+
+def test_lists_are_split(nlp: Language) -> None:
+    frame = found(nlp, "A distinctive floral and crisp chocolaty cup.")
+
+    assert not any(" and " in k for k in keywords(frame))
+    assert {"floral", "crisp", "chocolaty"} <= counted(frame)
+
+
+def test_stopword_phrases_stay_dropped(nlp: Language) -> None:
+    frame = found(
+        nlp, "Brewed with three parts milk.", stopwords=load_keyword_stopwords()
+    )
+
+    assert "three part milk" not in counted(frame)

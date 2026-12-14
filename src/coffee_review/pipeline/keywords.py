@@ -36,6 +36,7 @@ from coffee_review.transforms.keywords import (
 )
 from coffee_review.transforms.lookup_tables import (
     load_allowed_names,
+    load_keyword_filler_heads,
     load_keyword_stopwords,
 )
 
@@ -83,6 +84,7 @@ def keywords(settings: Settings, *, progress: RunProgress) -> KeywordsRunResult:
                 batch_size=settings.keywords.batch_size,
                 stopwords=load_keyword_stopwords(),
                 allowed_names=load_allowed_names(),
+                filler_heads=load_keyword_filler_heads(),
                 progress=progress,
             )
         finally:
@@ -100,6 +102,7 @@ def run_keywords(
     batch_size: int,
     stopwords: frozenset[str],
     allowed_names: frozenset[str],
+    filler_heads: frozenset[str],
     progress: RunProgress,
     clock: Callable[[], float] = time.monotonic,
 ) -> KeywordsRunResult:
@@ -113,6 +116,7 @@ def run_keywords(
         batch_size: Texts per spaCy batch.
         stopwords: Keywords never counted.
         allowed_names: Keywords tagged as people that are counted anyway.
+        filler_heads: Nouns dropped from the end of a phrase.
         progress: Told about each text parsed.
         clock: Seconds counter for timing the run (tests pass a fake).
 
@@ -135,6 +139,7 @@ def run_keywords(
             nlp,
             stopwords=stopwords,
             allowed_names=allowed_names,
+            filler_heads=filler_heads,
             batch_size=batch_size,
             on_text=lambda: progress.advance("text"),
         )
