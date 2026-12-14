@@ -31,6 +31,7 @@ from coffee_review.storage.keywords_store import open_keywords_store
 from coffee_review.transforms.keywords import (
     extract_keywords,
     keep_common,
+    resolve_phrases,
     settle_names,
     words_tagged_as_people,
 )
@@ -146,7 +147,7 @@ def run_keywords(
     finally:
         progress.finish()
     named_words = words_tagged_as_people(found)
-    found = keep_common(settle_names(found), min_reviews)
+    found = keep_common(resolve_phrases(settle_names(found), min_reviews), min_reviews)
     table = validate_keywords(
         keyword_frame(found.filter(pl.col("drop_reason").is_null())).sort(
             "slug", "field", "keyword"

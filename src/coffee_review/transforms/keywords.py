@@ -192,6 +192,62 @@ def words_tagged_as_people(found: pl.DataFrame) -> list[tuple[str, int, int]]:
     ]
 
 
+def resolve_phrases(found: pl.DataFrame, min_reviews: int) -> pl.DataFrame:
+    """Keep each common phrase whole and split each rare one into its words.
+
+    A phrase is common if at least ``min_reviews`` reviews count it. Its
+    held-back words (``part_of`` the phrase) are dropped. A rare phrase's
+    words become keywords in their own right, so its mentions aren't lost,
+    and the phrase itself is marked ``rare``. Rows that then share a review,
+    field and keyword merge: the earliest kind wins, and the keyword counts
+    if any of its rows does.
+
+    Returns:
+        ``found`` without ``part_of``, one row per ``(slug, field, keyword)``.
+    """
+    own = pl.col("part_of").is_null()
+    counted_phrase = (
+        own & (pl.col("kind") == "phrase") & pl.col("drop_reason").is_null()
+    )
+    reviews = (
+        found.filter(counted_phrase)
+        .group_by("keyword")
+        .agg(pl.col("slug").n_unique().alias("reviews"))
+    )
+    common = set(reviews.filter(pl.col("reviews") >= min_reviews)["keyword"].to_list())
+    kept = found.filter(own | ~pl.col("part_of").is_in(list(common))).with_columns(
+        pl.when(counted_phrase & ~pl.col("keyword").is_in(list(common)))
+        .then(pl.lit("rare"))
+        .otherwise(pl.col("drop_reason"))
+        .alias("drop_reason")
+    )
+    rank = pl.col("kind").replace_strict(
+        {kind: i for i, kind in enumerate(KINDS)}, return_dtype=pl.Int64
+    )
+    merged = (
+        kept.with_row_index("order")
+        .with_columns(rank=rank)
+        .group_by("slug", "field", "keyword", maintain_order=True)
+        .agg(
+            pl.col("rank").min(),
+            pl.when(pl.col("drop_reason").is_null().any())
+            .then(pl.lit(None, pl.String))
+            .otherwise(pl.col("drop_reason").drop_nulls().first())
+            .first()
+            .alias("drop_reason"),
+        )
+    )
+    return merged.select(
+        "slug",
+        "field",
+        "keyword",
+        pl.col("rank")
+        .replace_strict(dict(enumerate(KINDS)), return_dtype=pl.String)
+        .alias("kind"),
+        "drop_reason",
+    )
+
+
 def keep_common(found: pl.DataFrame, min_reviews: int) -> pl.DataFrame:
     """``found`` with ``drop_reason = "rare"`` on counted keywords in too few reviews.
 

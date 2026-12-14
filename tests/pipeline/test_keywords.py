@@ -80,7 +80,9 @@ def test_writes_a_valid_table(nlp: Language) -> None:
 
     validate_keywords(table)
     assert table.columns == ["slug", "field", "keyword", "kind"]
-    assert {"chocolate", "plum", "geisha"} <= set(table["keyword"])
+    # "A natural Geisha." is one phrase now, not two words.
+    assert {"chocolate", "plum", "natural geisha"} <= set(table["keyword"])
+    assert "geisha" not in set(table["keyword"])
     assert "maria gonzalez" not in set(table["keyword"])
     assert "bitterness" not in set(table["keyword"])
     assert "c" not in set(table["slug"])

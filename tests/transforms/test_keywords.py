@@ -13,6 +13,7 @@ import spacy
 from coffee_review.transforms.keywords import (
     extract_keywords,
     keep_common,
+    resolve_phrases,
     settle_names,
     strip_links,
     words_tagged_as_people,
@@ -423,3 +424,81 @@ def test_stopword_phrases_stay_dropped(nlp: Language) -> None:
     )
 
     assert "three part milk" not in counted(frame)
+
+
+def _rows(*rows: tuple[str, str, str, str | None, str | None]) -> pl.DataFrame:
+    """``(slug, keyword, kind, drop_reason, part_of)`` rows in one field."""
+    return pl.DataFrame(
+        [(slug, "blind_assessment", k, kind, r, p) for slug, k, kind, r, p in rows],
+        schema={
+            "slug": pl.String,
+            "field": pl.String,
+            "keyword": pl.String,
+            "kind": pl.String,
+            "drop_reason": pl.String,
+            "part_of": pl.String,
+        },
+        orient="row",
+    )
+
+
+def test_common_phrase_drops_its_parts() -> None:
+    frame = _rows(
+        *[(f"s{i}", "dark chocolate", "phrase", None, None) for i in range(3)],
+        *[(f"s{i}", "dark", "adjective", None, "dark chocolate") for i in range(3)],
+    )
+    out = resolve_phrases(frame, 2)
+
+    assert set(out["keyword"]) == {"dark chocolate"}
+    assert "part_of" not in out.columns
+
+
+def test_rare_phrase_split_into_its_words() -> None:
+    phrase = "dark bittersweet chocolate"
+    frame = _rows(
+        ("s1", phrase, "phrase", None, None),
+        ("s1", "chocolate", "noun", None, phrase),
+        ("s1", "dark", "adjective", None, phrase),
+    )
+    out = resolve_phrases(frame, 2)
+
+    assert dict(out.select("keyword", "drop_reason").iter_rows()) == {
+        phrase: "rare",
+        "chocolate": None,
+        "dark": None,
+    }
+
+
+def test_split_part_merges_with_the_same_word_alone() -> None:
+    phrase = "dark bittersweet chocolate"
+    frame = _rows(
+        ("s1", phrase, "phrase", None, None),
+        ("s1", "dark", "adjective", "negated", phrase),
+        ("s1", "dark", "adjective", None, None),
+    )
+    out = resolve_phrases(frame, 2)
+
+    assert out.filter(pl.col("keyword") == "dark")["drop_reason"].to_list() == [None]
+
+
+def test_negated_mention_parts_do_not_leak() -> None:
+    # Extraction has already merged s0's plain and negated mentions of the
+    # phrase into one counted row; the negated mention's part remains.
+    frame = _rows(
+        *[(f"s{i}", "dark chocolate", "phrase", None, None) for i in range(2)],
+        ("s0", "dark", "adjective", "negated", "dark chocolate"),
+    )
+    out = resolve_phrases(frame, 2)
+
+    assert "dark" not in set(out["keyword"])
+
+
+def test_rare_phrase_with_a_name_keeps_the_name_dropped() -> None:
+    frame = _rows(
+        ("s1", "farmer juan", "phrase", "person", None),
+        ("s1", "juan", "noun", "person", "farmer juan"),
+        ("s1", "farmer", "noun", None, "farmer juan"),
+    )
+    out = resolve_phrases(frame, 2)
+
+    assert dict(out.select("keyword", "drop_reason").iter_rows())["juan"] == "person"
