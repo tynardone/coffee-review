@@ -251,7 +251,8 @@ All from the gold tables as they are; no pipeline change.
   frankincense and star jasmine; the lowest are pod and capsule words
   (keurig, device, ounce). The page is 10.6 MB (2.4 MB compressed); the
   finder's rows are 3.0 MB of it (0.3 MB compressed).
-- [ ] Published on GitHub Pages
+- [x] Published on GitHub Pages (2026-12-13):
+  <https://tynardone.github.io/coffee-review/#find-a-coffee>
 
 **Done when:** every addition is on the live site with the tests passing.
 
