@@ -24,13 +24,13 @@ def _():
         load_priced,
         model_table,
         oaxaca,
+        quantile_index,
         year_index,
     )
     from coffee_review.dashboard.queries import connect
 
     return (
         ALL_CONTROLS,
-        CONTROL_GROUPS,
         FIRST_YEAR,
         FLAGS,
         Path,
@@ -40,11 +40,11 @@ def _():
         load_priced,
         mo,
         model_table,
-        np,
         oaxaca,
         os,
         pl,
         px,
+        quantile_index,
         year_index,
     )
 
@@ -76,7 +76,6 @@ def _(mo):
     Only aggregates, titles and roaster names appear here: review text never
     does.
     """)
-    return
 
 
 @app.cell
@@ -97,7 +96,6 @@ def _(mo):
     We summarise each year with the **median** price per 100 g, and show it
     as an **index**: the 2010 median is 100, so 130 means "30% above 2010".
     """)
-    return
 
 
 @app.cell
@@ -137,7 +135,17 @@ def _(FIRST_YEAR, pl, table):
 
 
 @app.cell
-def _(first_median, first_year, last_median, last_year, mo, px, raw_rise, table, yearly):
+def _(
+    first_median,
+    first_year,
+    last_median,
+    last_year,
+    mo,
+    px,
+    raw_rise,
+    table,
+    yearly,
+):
     _chart = px.line(
         yearly,
         x="year",
@@ -164,7 +172,6 @@ def _(first_median, first_year, last_median, last_year, mo, px, raw_rise, table,
     """),
         ]
     )
-    return
 
 
 @app.cell
@@ -179,11 +186,10 @@ def _(mo):
     logarithmic scale. On a log scale equal steps are equal *ratios*: \$5 to
     \$10 is the same distance as \$50 to \$100.
     """)
-    return
 
 
 @app.cell
-def _(mo, np, pl, priced, px):
+def _(mo, pl, priced, px):
     _price = priced["price_per_100g_real"]
     _p99 = _price.quantile(0.99)
     _linear = px.histogram(
@@ -231,6 +237,161 @@ def _(mo, np, pl, priced, px):
     """),
         ]
     )
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 2b. The outliers
+
+    **Why we're looking.** The histogram's long tail raises an obvious
+    question: are a few extreme prices behind the rise? If so, removing them
+    should flatten the trend.
+
+    **Method: Tukey's fences, on the log scale.** The standard rule calls a
+    value an outlier if it sits more than 1.5 interquartile ranges (IQR,
+    the width of the middle half of the data) beyond the quartiles. On raw
+    prices the skew makes the rule far too eager: nearly anything above
+    \$15 would count. So we apply it to **log price**, where the
+    distribution is close to symmetric, and turn the fences back into
+    dollars. Then we compare the yearly **median** and **mean** with and
+    without the outliers. A median barely notices a handful of extreme
+    values; a mean is dragged by them, so the two react very differently.
+    """)
+    return
+
+
+@app.cell
+def _(np, pl, priced):
+    _log = priced["price_per_100g_real"].log()
+    _q1, _q3 = _log.quantile(0.25), _log.quantile(0.75)
+    _iqr = _q3 - _q1
+    upper_fence = float(np.exp(_q3 + 1.5 * _iqr))
+    lower_fence = float(np.exp(_q1 - 1.5 * _iqr))
+    _raw = priced["price_per_100g_real"]
+    _raw_fence = _raw.quantile(0.75) + 1.5 * (_raw.quantile(0.75) - _raw.quantile(0.25))
+    raw_rule_count = int((_raw > _raw_fence).sum())
+    flagged = priced.with_columns(
+        outlier=pl.col("price_per_100g_real") > upper_fence,
+        low_outlier=pl.col("price_per_100g_real") < lower_fence,
+    )
+    outliers = flagged.filter("outlier")
+    outlier_years = (
+        flagged.group_by("review_year")
+        .agg(
+            reviews=pl.len(),
+            outliers=pl.col("outlier").sum(),
+            median_all=pl.col("price_per_100g_real").median(),
+            median_trimmed=pl.col("price_per_100g_real")
+            .filter(~pl.col("outlier"))
+            .median(),
+            mean_all=pl.col("price_per_100g_real").mean(),
+            mean_trimmed=pl.col("price_per_100g_real")
+            .filter(~pl.col("outlier"))
+            .mean(),
+        )
+        .with_columns(share=100 * pl.col("outliers") / pl.col("reviews"))
+        .sort("review_year")
+    )
+    return (
+        flagged,
+        lower_fence,
+        outlier_years,
+        outliers,
+        raw_rule_count,
+        upper_fence,
+    )
+
+
+@app.cell
+def _(
+    flagged,
+    lower_fence,
+    mo,
+    outlier_years,
+    outliers,
+    pl,
+    px,
+    raw_rule_count,
+    upper_fence,
+):
+    _top = outliers.sort("price_per_100g_real", descending=True).select(
+        pl.col("review_year").alias("year"),
+        "title",
+        "roaster",
+        pl.col("price_grams").round(0).alias("pack_g"),
+        pl.col("price_per_100g_real").round(0).alias("price_per_100g"),
+    )
+    _long = outlier_years.unpivot(
+        index="review_year",
+        on=["median_all", "median_trimmed", "mean_all", "mean_trimmed"],
+        variable_name="summary",
+        value_name="price",
+    )
+    _trends = px.line(
+        _long,
+        x="review_year",
+        y="price",
+        color="summary",
+        markers=True,
+        labels={"price": "Price per 100 g (2025 USD)", "review_year": ""},
+        title="Median and mean, with and without the outliers",
+    )
+    _share = px.bar(
+        outlier_years,
+        x="review_year",
+        y="share",
+        labels={"share": "% of priced reviews", "review_year": ""},
+        title=f"Share of priced reviews above ${upper_fence:.2f} per 100 g",
+    )
+    _f, _l = outlier_years.row(0, named=True), outlier_years.row(-1, named=True)
+
+    def _rise(column):
+        return 100 * (_l[column] / _f[column] - 1)
+
+    _small = 100 * (outliers["price_grams"] < 200).mean()
+    _geisha = 100 * outliers["title"].str.contains("(?i)geisha|gesha").mean()
+    _robust = abs(_rise("median_all") - _rise("median_trimmed")) < abs(
+        _rise("mean_all") - _rise("mean_trimmed")
+    )
+    mo.vstack(
+        [
+            _top.head(10),
+            _share,
+            _trends,
+            mo.md(f"""
+    **What it shows.** The upper fence is **\\${upper_fence:.2f}** per 100 g;
+    **{outliers.height}** priced reviews
+    ({100 * outliers.height / flagged.height:.0f}%) sit above it. (The same
+    rule on raw prices would flag {raw_rule_count}.) Only
+    {int(flagged["low_outlier"].sum())} fall below the lower fence of
+    \\${lower_fence:.2f}: the outliers are almost all at the dear end.
+
+    They are not data errors. The top of the table is competition and
+    auction lots sold in tiny packs: {_small:.0f}% of the outliers come in
+    packs under 200 g, and {_geisha:.0f}% have Geisha or Gesha in the title.
+    And they became more common: {_f["share"]:.0f}% of priced reviews in
+    {_f["review_year"]}, {_l["share"]:.0f}% in {_l["review_year"]}.
+
+    From {_f["review_year"]} to {_l["review_year"]}:
+
+    | | All reviews | Outliers removed |
+    |---|---|---|
+    | Median | {_rise("median_all"):+.0f}% | {_rise("median_trimmed"):+.0f}% |
+    | Mean | {_rise("mean_all"):+.0f}% | {_rise("mean_trimmed"):+.0f}% |
+
+    {"Removing the outliers changes the mean's rise far more than the median's." if _robust else "Removing the outliers changes the median's rise as much as the mean's."}
+    {"The rise survives without them" if _rise("median_trimmed") > 0 else "Without them the median doesn't rise"}:
+    it is not just a few extreme prices.
+
+    **So next.** Outliers are real coffees, and their growing share is part
+    of the story, so they stay in the data. What this justifies is the
+    method choice from section 2: summarise with medians and log prices,
+    which extreme values can't drag around. Then ask what changed in the
+    mix.
+    """),
+        ]
+    )
     return
 
 
@@ -257,7 +418,6 @@ def _(mo):
       is deliberately not used: there "honey" and "natural" describe flavour.
     - **Roast level** and **rating** (scores rose over the years too).
     """)
-    return
 
 
 @app.cell
@@ -347,7 +507,6 @@ def _(mo, pl, px, shares, shares_long):
     """),
         ]
     )
-    return
 
 
 @app.cell
@@ -359,7 +518,6 @@ def _(mo):
     them in a model, look at what they caught: a few matching titles for
     each flag, and each flag's share in the first and last four years.
     """)
-    return
 
 
 @app.cell
@@ -398,7 +556,6 @@ def _(FLAGS, mo, pl, priced, table):
     """),
         ]
     )
-    return (flag_check,)
 
 
 @app.cell
@@ -417,7 +574,6 @@ def _(mo):
     **So next.** A factor explains the price rise only if it both **changed
     over time** (this section) and **goes with price** (next).
     """)
-    return
 
 
 @app.cell
@@ -435,7 +591,6 @@ def _(mo):
     anything else fixed (a Geisha in a 100 g bag mixes two effects). It is a
     screen for which features deserve a place in the model, not an answer.
     """)
-    return
 
 
 @app.cell
@@ -523,7 +678,6 @@ def _(by_rating, mo, px, screen):
     """),
         ]
     )
-    return
 
 
 @app.cell
@@ -559,7 +713,6 @@ def _(mo):
     early gets credit for anything it shares with groups added later.
     Section 7 gives an order-free split.
     """)
-    return
 
 
 @app.cell
@@ -669,7 +822,6 @@ def _(interval_reading, mo, nested, pl, px, step_order):
     """),
         ]
     )
-    return
 
 
 @app.cell
@@ -689,7 +841,6 @@ def _(mo):
     tells us nothing about trends; the information comes from roasters
     reviewed in several years.
     """)
-    return
 
 
 @app.cell
@@ -714,7 +865,16 @@ def _(ALL_CONTROLS, pl, table, year_index):
 
 
 @app.cell
-def _(mo, pl, px, reviews_repeat, roasters_repeat, roasters_total, table, within):
+def _(
+    mo,
+    pl,
+    px,
+    reviews_repeat,
+    roasters_repeat,
+    roasters_total,
+    table,
+    within,
+):
     _chart = px.line(
         within,
         x="year",
@@ -747,7 +907,6 @@ def _(mo, pl, px, reviews_repeat, roasters_repeat, roasters_total, table, within
     """),
         ]
     )
-    return
 
 
 @app.cell
@@ -780,7 +939,6 @@ def _(mo):
     drifted. If the scale drifted, "explained by rating" is partly an
     artefact, so the version without rating is the cautious one.
     """)
-    return
 
 
 @app.cell
@@ -916,7 +1074,6 @@ def _(decomposition, mo, pl, px, table):
     """),
         ]
     )
-    return
 
 
 @app.cell
@@ -933,7 +1090,6 @@ def _(mo):
     away. **Method:** the raw 10th, 50th and 90th percentiles of price per
     100 g by year, each indexed to 2010.
     """)
-    return
 
 
 @app.cell
@@ -1034,6 +1190,90 @@ def _(mo, percentiles, pl, px, usd_index, usd_reviews):
     """),
         ]
     )
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## 8b. Does the answer hold for the median?
+
+    **Why we're looking.** Sections 5 to 7 model the *average* of log price,
+    which turned back is the geometric mean. Section 1's headline is the
+    **median**. The two are close but not the same: in the last year the
+    raw geometric-mean index and the raw median index differ (section 5's
+    table). So check the conclusion on the median directly.
+
+    **Method: median regression (quantile regression at the 50th
+    percentile).** Ordinary least squares picks the line that minimises the
+    *squared* distances to the data, which is why it tracks the mean.
+    Median regression minimises the *absolute* distances instead, which
+    makes it track the median, so an extreme price pulls it no harder than
+    any other price above the line. With the same year dummies and controls
+    as section 5, each year's effect is the change in the median price of a
+    like-for-like coffee.
+
+    **Intervals: a roaster bootstrap.** statsmodels' intervals for median
+    regression treat reviews as independent, which (as section 5 explained)
+    is overconfident when one roaster prices many coffees. Instead we
+    resample whole roasters 100 times, refit each time, and take the middle
+    95% of the year effects. That takes under a minute. A few resamples may
+    stop at the iteration limit; with 100 draws that barely moves the
+    percentiles.
+    """)
+    return
+
+
+@app.cell
+def _(ALL_CONTROLS, pl, quantile_index, table, year_index):
+    median_check = pl.concat(
+        [
+            quantile_index(table).with_columns(model=pl.lit("Median, year only")),
+            quantile_index(table, ALL_CONTROLS, bootstrap=100, seed=0).with_columns(
+                model=pl.lit("Median, all controls")
+            ),
+            year_index(table, ALL_CONTROLS).with_columns(
+                model=pl.lit("Geometric mean, all controls (section 5)")
+            ),
+        ]
+    )
+    return (median_check,)
+
+
+@app.cell
+def _(interval_reading, median_check, mo, pl, px):
+    _chart = px.line(
+        median_check,
+        x="year",
+        y="index",
+        color="model",
+        markers=True,
+        labels={"index": "Price index (2010 = 100)", "year": "", "model": ""},
+        title="The like-for-like index for the median",
+    )
+    _chart.add_hline(y=100, line_dash="dot", line_color="grey")
+    _last = median_check.filter(pl.col("year") == median_check["year"].max())
+    _by = {row["model"]: row for row in _last.iter_rows(named=True)}
+    _raw = _by["Median, year only"]
+    _held = _by["Median, all controls"]
+    _ols = _by["Geometric mean, all controls (section 5)"]
+    _reading = {
+        "below": "significantly **below** 2010's level",
+        "includes": "not distinguishable from 2010's level",
+        "above": "significantly **above** 2010's level",
+    }[interval_reading(_held["low"], _held["high"])]
+    mo.vstack(
+        [
+            _chart,
+            mo.md(f"""
+    **What it shows.** With only year effects, median regression gives a
+    {_raw["year"]} index of **{_raw["index"]:.0f}**, the raw median's rise.
+    Holding every control fixed, the median index is
+    **{_held["index"]:.0f}** (95% bootstrap interval {_held["low"]:.0f} to
+    {_held["high"]:.0f}), {_reading}; the geometric-mean model from section
+    5 gives {_ols["index"]:.0f}. {"Both put like-for-like prices at or below 2010's level, so the answer is the same for the median: the mix, not like-for-like prices, drove its rise." if max(_held["index"], _ols["index"]) <= 100 else "The two models differ on whether like-for-like prices rose, so the median and the geometric mean tell different stories here."}
+    """),
+        ]
+    )
     return
 
 
@@ -1042,7 +1282,6 @@ def _(mo):
     mo.md(r"""
     ## 9. What we learned, and what's still open
     """)
-    return
 
 
 @app.cell
@@ -1050,6 +1289,7 @@ def _(
     decomposition,
     interval_reading,
     last_year,
+    median_check,
     mo,
     nested,
     pl,
@@ -1098,6 +1338,9 @@ def _(
         if _share["roaster_country"] < 0
         else f", and the move to Taiwanese roasters {_share['roaster_country']:.0f}%"
     )
+    _median = median_check.filter(
+        (pl.col("year") == last_year) & (pl.col("model") == "Median, all controls")
+    ).row(0, named=True)
     _same_sign = _with["unexplained"] * _without["unexplained"] > 0
     _rating_note = (
         "the same sign, so the conclusion doesn't hang on rating"
@@ -1112,7 +1355,12 @@ def _(
     fixed, the {last_year} index is {_full["index"]:.0f} (95% interval
     {_full["low"]:.0f} to {_full["high"]:.0f}; 2010 = 100), {_readings[_full_says]}.
     Within the same roasters it is {_fe["index"]:.0f} ({_fe["low"]:.0f} to
-    {_fe["high"]:.0f}), {_readings[_fe_says]}. The rise is mostly the
+    {_fe["high"]:.0f}), {_readings[_fe_says]}. For the median itself
+    (section 8b) the like-for-like index is {_median["index"]:.0f}
+    ({_median["low"]:.0f} to {_median["high"]:.0f}),
+    {_readings[interval_reading(_median["low"], _median["high"])]}. The
+    outliers (section 2b) don't change this: without them the median still
+    rose. The rise is mostly the
     **mix**. Of the change between 2010–13 and 2023–26, smaller bags of
     premium lots (pack size) account for {_share["pack"]:.0f}%, higher-rated
     coffees {_share["rating"]:.0f}%, and more Geisha and experimental
@@ -1142,7 +1390,6 @@ def _(
     - Do origins differ in price like-for-like (Panama without Geisha)?
     - Quantile regression: is the widening spread itself a mix effect?
     """)
-    return
 
 
 if __name__ == "__main__":

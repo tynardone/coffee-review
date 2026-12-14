@@ -14,6 +14,7 @@ from coffee_review.analysis.price_trend import (
     interval_reading,
     model_table,
     oaxaca,
+    quantile_index,
     year_index,
 )
 
@@ -338,3 +339,69 @@ def test_oaxaca_share_is_part_of_the_total_change() -> None:
 )
 def test_interval_reading(low: float, high: float, reading: str) -> None:
     assert interval_reading(low, high) == reading
+
+
+def _median_rows(
+    year: int, log_price: float, roaster: str, **columns: float | str
+) -> list[dict[str, object]]:
+    """Three rows a cell, at -NOISE, 0 and +NOISE: the median is exact."""
+    rows = _model_rows(year, log_price, roaster, **columns)
+    return [*rows, rows[0] | {"log_price": log_price}]
+
+
+def _median_table(
+    years: dict[int, float],
+    geisha_share: dict[int, float] | None = None,
+    geisha_effect: float = 0.0,
+) -> pl.DataFrame:
+    rows: list[dict[str, object]] = []
+    for year, effect in years.items():
+        geisha_cells = round(4 * (geisha_share or {}).get(year, 0.0))
+        for cell in range(4):
+            geisha = 1.0 if cell < geisha_cells else 0.0
+            rows += _median_rows(
+                year, effect + geisha * geisha_effect, f"R{cell}", geisha=geisha
+            )
+    return _frame(rows)
+
+
+def test_quantile_index_recovers_a_pure_year_effect() -> None:
+    index = quantile_index(_median_table(years={2010: 0.0, 2011: math.log(1.2)}))
+    assert index["index"].to_list() == pytest.approx([100.0, 120.0])
+    assert index.columns == ["year", "index", "low", "high"]
+
+
+def test_quantile_index_controls_remove_a_mix_effect() -> None:
+    table = _median_table(
+        years={2010: 0.0, 2011: 0.0},
+        geisha_share={2010: 0.0, 2011: 0.5},
+        geisha_effect=0.5,
+    )
+    index = quantile_index(table, ["variety_process"])
+    assert index["index"][1] == pytest.approx(100.0)
+
+
+def test_median_ignores_an_extreme_price() -> None:
+    table = _median_table(years={2010: 0.0, 2011: 0.0})
+    extreme = _frame(_model_rows(2011, 10.0, "R9")[:1]).with_columns(
+        pl.lit("extreme").alias("slug")
+    )
+    table = pl.concat([table, extreme.select(table.columns)])
+    assert year_index(table)["index"][1] > 150.0  # the mean is dragged up
+    assert quantile_index(table)["index"][1] == pytest.approx(100.0, rel=0.02)
+
+
+def test_bootstrap_interval_brackets_and_repeats() -> None:
+    rng = np.random.default_rng(1)
+    rows: list[dict[str, object]] = []
+    for year in (2010, 2011):
+        for roaster in range(8):
+            rows += _median_rows(
+                year, 0.1 * (year - 2010) + rng.normal(0, 0.2), f"R{roaster}"
+            )
+    table = _frame(rows)
+    first = quantile_index(table, bootstrap=50, seed=3)
+    again = quantile_index(table, bootstrap=50, seed=3)
+    assert first.equals(again)
+    row = first.row(1, named=True)
+    assert row["low"] < row["index"] < row["high"]

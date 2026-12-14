@@ -46,14 +46,20 @@ each part explains.
   pooled regression with a period dummy (the Jann / Fortin variant).
 - **Checks.** The index on US-dollar prices only (currency), and the 10th,
   50th and 90th percentiles by year (is the spread widening?).
+- **Outliers.** Tukey's fences on log price flag the very dear end (tiny
+  packs of auction lots); the median and mean are compared with and
+  without them.
+- **Median regression.** The like-for-like index for the median itself
+  (quantile regression at the 50th percentile), with intervals from a
+  roaster cluster bootstrap.
 
 ## How it's built
 
 | Piece | What it does |
 |---|---|
 | `analysis/flags.py` | Variety and process flags (Geisha, natural, anaerobic, …) from titles and notes-field keywords, using the terms in `analysis/lookups/price_flags.csv`. Tasting notes are never used: there "honey" and "natural" describe flavour. |
-| `analysis/price_trend.py` | `load_priced` (priced reviews from 2010, with notes keywords), `model_table` (log price, pooled origins and roaster countries, pack features, flags), `year_index`, and `oaxaca`. |
-| `notebooks/price_over_time.py` | Nine sections, each written as why we're looking → method → the evidence → what it shows → what that justifies next. |
+| `analysis/price_trend.py` | `load_priced` (priced reviews from 2010, with notes keywords), `model_table` (log price, pooled origins and roaster countries, pack features, flags), `year_index`, `quantile_index` (median regression), and `oaxaca`. |
+| `notebooks/price_over_time.py` | Eleven sections, each written as why we're looking → method → the evidence → what it shows → what that justifies next. |
 
 The module is tested on small hand-made tables whose answers are worked out
 by hand (`tests/analysis/`). The notebook isn't linted or typed; its check is

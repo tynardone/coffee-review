@@ -191,12 +191,7 @@ def year_index(
         msg = f"base year {base_year} is not in the table"
         raise ValueError(msg)
     others = [year for year in years if year != base_year]
-    year_dummies = _stack(
-        [(table["year"] == year).cast(pl.Float64).to_numpy() for year in others],
-        table.height,
-    )
-    control_matrix, _ = design_matrix(table, controls)
-    parts = [np.ones((table.height, 1)), year_dummies, control_matrix]
+    parts = [_year_design(table, others, controls)]
     roasters = table["roaster"].fill_null("Unknown")
     if roaster_effects:
         levels = sorted(set(roasters.to_list()) - {_commonest(roasters)})
@@ -213,12 +208,122 @@ def year_index(
     effects = {base_year: (0.0, 0.0)}
     for i, year in enumerate(others, start=1):
         effects[year] = (float(fit.params[i]), float(fit.bse[i]))
+    return _index_frame(
+        years,
+        {year: effect for year, (effect, _) in effects.items()},
+        {
+            year: (effect - Z_95 * se, effect + Z_95 * se)
+            for year, (effect, se) in effects.items()
+        },
+    )
+
+
+def quantile_index(
+    table: pl.DataFrame,
+    controls: Sequence[str] = (),
+    *,
+    quantile: float = 0.5,
+    base_year: int = FIRST_YEAR,
+    bootstrap: int = 0,
+    seed: int = 0,
+) -> pl.DataFrame:
+    """A price index by year for a quantile of price (the median by default).
+
+    Like ``year_index``, but fits ``log_price ~ year dummies + controls`` by
+    quantile regression, so each year's effect moves the conditional median
+    (or other quantile) rather than the mean. An extreme price moves a
+    median far less than a mean.
+
+    Intervals: with ``bootstrap=0``, statsmodels' robust standard errors,
+    which treat reviews as independent and so run narrower than
+    ``year_index``'s roaster-clustered ones. With ``bootstrap=B``, a roaster
+    cluster bootstrap: B resamples of whole roasters, the 2.5th and 97.5th
+    percentiles of each year's effect (draws missing a year are skipped).
+
+    Returns:
+        ``year, index, low, high``, one row per year, sorted; base year = 100.
+    """
+    years = sorted(set(table["year"].to_list()))
+    if base_year not in years:
+        msg = f"base year {base_year} is not in the table"
+        raise ValueError(msg)
+    others = [year for year in years if year != base_year]
+    design = _year_design(table, others, controls)
+    log_price = table["log_price"].to_numpy()
+    fit = sm.QuantReg(log_price, design).fit(q=quantile, max_iter=5000)
+    effects = {base_year: 0.0} | {
+        year: float(fit.params[i]) for i, year in enumerate(others, start=1)
+    }
+    if bootstrap:
+        draws = _cluster_bootstrap(
+            design, log_price, table, quantile, len(others), bootstrap, seed
+        )
+        low = np.nanpercentile(draws, 2.5, axis=0)
+        high = np.nanpercentile(draws, 97.5, axis=0)
+        bounds = {base_year: (0.0, 0.0)} | {
+            year: (float(low[i]), float(high[i])) for i, year in enumerate(others)
+        }
+    else:
+        bounds = {base_year: (0.0, 0.0)} | {
+            year: (
+                effects[year] - Z_95 * float(fit.bse[i]),
+                effects[year] + Z_95 * float(fit.bse[i]),
+            )
+            for i, year in enumerate(others, start=1)
+        }
+    return _index_frame(years, effects, bounds)
+
+
+def _cluster_bootstrap(
+    design: np.ndarray,
+    log_price: np.ndarray,
+    table: pl.DataFrame,
+    quantile: float,
+    n_years: int,
+    draws: int,
+    seed: int,
+) -> np.ndarray:
+    """Year effects refitted on resamples of whole roasters; NaN if undefined."""
+    rng = np.random.default_rng(seed)
+    roasters = table["roaster"].fill_null("Unknown").to_numpy()
+    names, codes = np.unique(roasters, return_inverse=True)
+    rows_of = [np.flatnonzero(codes == i) for i in range(len(names))]
+    effects = np.full((draws, n_years), np.nan)
+    for draw in range(draws):
+        picked = rng.integers(0, len(names), size=len(names))
+        rows = np.concatenate([rows_of[i] for i in picked])
+        sample = design[rows]
+        if not sample[:, 1 : 1 + n_years].any(axis=0).all():
+            continue  # a year has no reviews in this resample
+        fit = sm.QuantReg(log_price[rows], sample).fit(q=quantile, max_iter=5000)
+        effects[draw] = fit.params[1 : 1 + n_years]
+    return effects
+
+
+def _year_design(
+    table: pl.DataFrame, others: Sequence[int], controls: Sequence[str]
+) -> np.ndarray:
+    """Intercept, a dummy per non-base year, then the control columns."""
+    year_dummies = _stack(
+        [(table["year"] == year).cast(pl.Float64).to_numpy() for year in others],
+        table.height,
+    )
+    control_matrix, _ = design_matrix(table, controls)
+    return np.column_stack([np.ones((table.height, 1)), year_dummies, control_matrix])
+
+
+def _index_frame(
+    years: Sequence[int],
+    effects: Mapping[int, float],
+    bounds: Mapping[int, tuple[float, float]],
+) -> pl.DataFrame:
+    """Log-scale year effects and interval bounds as an index, base = 100."""
     return pl.DataFrame(
         {
-            "year": years,
-            "index": [100 * np.exp(effects[y][0]) for y in years],
-            "low": [100 * np.exp(effects[y][0] - Z_95 * effects[y][1]) for y in years],
-            "high": [100 * np.exp(effects[y][0] + Z_95 * effects[y][1]) for y in years],
+            "year": list(years),
+            "index": [100 * float(np.exp(effects[y])) for y in years],
+            "low": [100 * float(np.exp(bounds[y][0])) for y in years],
+            "high": [100 * float(np.exp(bounds[y][1])) for y in years],
         },
         schema={
             "year": pl.Int64,
