@@ -236,8 +236,10 @@ def render() -> str:
         "## Keyword layer: `data/keywords/`",
         (
             "Keywords found in each roasted review's text by `keywords`"
-            " (spaCy; ADR 0013): noun phrases, head nouns and describing words,"
-            " in dictionary form and lower case. Kept only if found in at least"
+            " (spaCy; ADR 0013): noun phrases, each counted once as itself"
+            ' ("dark chocolate" is not also "dark" and "chocolate"), and nouns'
+            " and describing words that stand on their own, in dictionary form"
+            " and lower case. Kept only if found in at least"
             " `COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS` reviews (default 20);"
             " negated mentions and people's names are left out. The text itself"
             " is never stored. Checked against `models/keywords.py` on every run."

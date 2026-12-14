@@ -19,9 +19,19 @@ off the public site: it is coffeereview.com's writing.
 - **Discover keywords from the text, without a vocabulary for now.** A new
   stage, `coffee-review keywords`, parses the three fields of every roasted
   review with spaCy (`en_core_web_sm` 3.8.0, pinned). A keyword is a noun
-  phrase (leading words like "a", "no", "some" trimmed), a head noun, or a
-  describing word, as a lower-case lemma: "Blood Oranges" gives
-  `blood orange` and `orange`.
+  phrase (leading words like "a", "no", "some" trimmed), or a noun or
+  describing word standing on its own, as a lower-case lemma: "Blood
+  Oranges" gives `blood orange`.
+- **A phrase counts once, as itself** (changed 2026-12-14). "Dark
+  chocolate" gives `dark chocolate`, not also `dark` and `chocolate`.
+  Adverbs are left out of a phrase ("lightly syrupy mouthfeel" →
+  `syrupy mouthfeel`), and filler nouns are dropped from its end (`note`,
+  `tone`, `hint`, `cup`…, from `keyword_filler_heads.csv`: "floral notes"
+  → `floral`). A phrase with "and" or a comma inside is a list, and its
+  words count separately. A phrase found in fewer reviews than the
+  threshold is split back into its words, so its mentions still count.
+  Before this change each mention counted two or three times, which
+  skewed keyword counts and the flavour clusters (M9c).
 - **Not counted:** words said only in the negative ("no bitterness"), a
   hand-kept list of words that say nothing (`keyword_stopwords.csv`), people's
   names, and keywords in fewer than 20 reviews

@@ -326,7 +326,7 @@ def _(k_scores, pl, stability_scan, vectors):
             ),
         ]
     )
-    return k_range, scan, scores
+    return scan, scores
 
 
 @app.cell
@@ -1182,7 +1182,6 @@ def _(
     era_v,
     mo,
     names_km,
-    pairs,
     pl,
     px,
     remedy,
