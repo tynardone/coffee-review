@@ -10,12 +10,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import numpy as np
 import polars as pl
+import statsmodels.api as sm
 
 from coffee_review.analysis.flags import FLAGS, price_flags
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     import duckdb
 
@@ -118,3 +120,123 @@ def model_table(frame: pl.DataFrame, *, min_country_reviews: int = 30) -> pl.Dat
         pl.col("rating").cast(pl.Float64),
         *(pl.col(flag).cast(pl.Float64) for flag in FLAGS),
     )
+
+
+Z_95 = 1.959963984540054
+"""The two-sided 95% normal quantile, for intervals."""
+
+
+def design_matrix(
+    table: pl.DataFrame,
+    controls: Sequence[str],
+    *,
+    references: Mapping[str, str] | None = None,
+) -> tuple[np.ndarray, list[str]]:
+    """The control columns of a regression, as a matrix and column names.
+
+    Categorical columns become one dummy per level, without the reference
+    level: the one named in ``references``, else the most frequent (ties go
+    to the first alphabetically). Columns that are constant within ``table``
+    are dropped, so a level missing from a subset can't make a fit singular.
+    No intercept and no year columns.
+
+    Args:
+        table: ``model_table`` output, or a subset of it.
+        controls: Names from ``CONTROL_GROUPS``.
+        references: Reference level per categorical column.
+    """
+    references = references or {}
+    columns: list[np.ndarray] = []
+    names: list[str] = []
+    for group in controls:
+        for column in CONTROL_GROUPS[group]:
+            if column in CATEGORICAL:
+                values = table[column]
+                reference = references.get(column) or _commonest(values)
+                for level in sorted(set(values.to_list()) - {reference}):
+                    columns.append((values == level).cast(pl.Float64).to_numpy())
+                    names.append(f"{column}={level}")
+            else:
+                columns.append(table[column].cast(pl.Float64).to_numpy())
+                names.append(column)
+    kept = [i for i, values in enumerate(columns) if np.ptp(values) > 0]
+    return _stack([columns[i] for i in kept], table.height), [names[i] for i in kept]
+
+
+def year_index(
+    table: pl.DataFrame,
+    controls: Sequence[str] = (),
+    *,
+    roaster_effects: bool = False,
+    base_year: int = FIRST_YEAR,
+) -> pl.DataFrame:
+    """A price index by year, holding the controls fixed (a hedonic index).
+
+    Fits ``log_price ~ year dummies + controls (+ roaster dummies)`` by OLS
+    with standard errors clustered by roaster, and turns each year's
+    coefficient into an index: ``100 * exp(b)``, base year = 100.
+
+    Args:
+        table: ``model_table`` output, or a subset of it.
+        controls: Names from ``CONTROL_GROUPS`` to hold fixed.
+        roaster_effects: Add a dummy per roaster, so prices are compared only
+            within each roaster.
+        base_year: The year set to 100; must be in ``table``.
+
+    Returns:
+        ``year, index, low, high`` (95% interval), one row per year, sorted.
+    """
+    years = sorted(set(table["year"].to_list()))
+    if base_year not in years:
+        msg = f"base year {base_year} is not in the table"
+        raise ValueError(msg)
+    others = [year for year in years if year != base_year]
+    year_dummies = _stack(
+        [(table["year"] == year).cast(pl.Float64).to_numpy() for year in others],
+        table.height,
+    )
+    control_matrix, _ = design_matrix(table, controls)
+    parts = [np.ones((table.height, 1)), year_dummies, control_matrix]
+    roasters = table["roaster"].fill_null("Unknown")
+    if roaster_effects:
+        levels = sorted(set(roasters.to_list()) - {_commonest(roasters)})
+        parts.append(
+            _stack(
+                [(roasters == level).cast(pl.Float64).to_numpy() for level in levels],
+                table.height,
+            )
+        )
+    groups = np.unique(roasters.to_numpy(), return_inverse=True)[1]
+    fit = sm.OLS(table["log_price"].to_numpy(), np.column_stack(parts)).fit(
+        cov_type="cluster", cov_kwds={"groups": groups}
+    )
+    effects = {base_year: (0.0, 0.0)}
+    for i, year in enumerate(others, start=1):
+        effects[year] = (float(fit.params[i]), float(fit.bse[i]))
+    return pl.DataFrame(
+        {
+            "year": years,
+            "index": [100 * np.exp(effects[y][0]) for y in years],
+            "low": [100 * np.exp(effects[y][0] - Z_95 * effects[y][1]) for y in years],
+            "high": [100 * np.exp(effects[y][0] + Z_95 * effects[y][1]) for y in years],
+        },
+        schema={
+            "year": pl.Int64,
+            "index": pl.Float64,
+            "low": pl.Float64,
+            "high": pl.Float64,
+        },
+    )
+
+
+def _stack(columns: Sequence[np.ndarray], height: int) -> np.ndarray:
+    """Columns side by side; an empty (height, 0) matrix when there are none."""
+    return np.column_stack(columns) if columns else np.empty((height, 0))
+
+
+def _commonest(values: pl.Series) -> str:
+    counts = values.value_counts(name="n").sort(
+        ["n", values.name], descending=[True, False]
+    )
+    commonest: str = counts[values.name][0]
+    return commonest

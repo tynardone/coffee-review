@@ -148,6 +148,11 @@ exclude = ["^notebooks/"]
 module = "notebooks.*"
 ignore_errors = true
 
+[[tool.mypy.overrides]]
+# statsmodels ships no type information.
+module = ["statsmodels", "statsmodels.*"]
+ignore_missing_imports = true
+
 [tool.uv]
 # The dashboard group (Plotly, Jupyter for Quarto) is installed by default so
 # `uv sync` doesn't remove what `quarto render` needs; the analysis group
