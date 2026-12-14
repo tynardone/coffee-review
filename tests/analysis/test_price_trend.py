@@ -9,7 +9,12 @@ import polars as pl
 import pytest
 
 from coffee_review.analysis.flags import FLAGS
-from coffee_review.analysis.price_trend import design_matrix, model_table, year_index
+from coffee_review.analysis.price_trend import (
+    design_matrix,
+    model_table,
+    oaxaca,
+    year_index,
+)
 
 PRICED_SCHEMA: dict[str, pl.DataType] = {
     "slug": pl.String(),
@@ -219,3 +224,97 @@ def test_interval_brackets_the_index() -> None:
     assert ((index["low"] <= index["index"]) & (index["index"] <= index["high"])).all()
     widths: list[float] = (index["high"] - index["low"]).to_list()
     assert min(widths[1:]) > 0
+
+
+EARLY = range(2010, 2014)
+LATE = range(2023, 2027)
+
+
+def _oaxaca_table() -> pl.DataFrame:
+    """y = 1 + 0.5 x + 0.2 late, where x (rating) averages 0 early and 1 late."""
+    rows: list[dict[str, object]] = []
+    for year, xs, late in ((2010, (-1.0, 1.0), 0.0), (2023, (0.0, 2.0), 1.0)):
+        for i, x in enumerate(xs):
+            rows += _model_rows(year, 1 + 0.5 * x + 0.2 * late, f"R{i}", rating=x)
+    return _frame(rows)
+
+
+ORIGIN_EFFECTS = {"Kenya": 0.0, "Peru": 0.3, "Brazil": 0.6}
+
+
+def _origin_table(early: dict[str, int], late: dict[str, int]) -> pl.DataFrame:
+    """Cells per origin in each period; late prices are 0.1 higher, a 2018 decoy."""
+    rows: list[dict[str, object]] = []
+    for year, cells, shift in ((2011, early, 0.0), (2024, late, 0.1)):
+        for origin, n in cells.items():
+            for i in range(n):
+                rows += _model_rows(
+                    year,
+                    ORIGIN_EFFECTS[origin] + shift + 0.02 * i,
+                    f"R{i}",
+                    origin=origin,
+                    rating=90.0 + i,
+                )
+    rows += _model_rows(2018, 9.0, "R0")
+    return _frame(rows)
+
+
+def _parts(result: pl.DataFrame) -> dict[str, float]:
+    return dict(result.select("part", "log_points").iter_rows())
+
+
+def test_oaxaca_splits_a_known_difference() -> None:
+    parts = _parts(oaxaca(_oaxaca_table(), EARLY, LATE, ["rating"]))
+    assert parts["rating"] == pytest.approx(0.5)
+    assert parts["unexplained"] == pytest.approx(0.2)
+    assert parts["total"] == pytest.approx(0.7)
+
+
+def test_oaxaca_rows_are_groups_then_unexplained_then_total() -> None:
+    result = oaxaca(_oaxaca_table(), EARLY, LATE, ["origin", "rating"])
+    assert result["part"].to_list() == ["origin", "rating", "unexplained", "total"]
+    assert _parts(result)["origin"] == 0.0  # a constant control explains nothing
+
+
+def test_parts_sum_to_total() -> None:
+    table = _origin_table(
+        early={"Kenya": 3, "Peru": 2, "Brazil": 1},
+        late={"Kenya": 1, "Peru": 2, "Brazil": 3},
+    )
+    parts = _parts(oaxaca(table, EARLY, LATE))
+    total = parts.pop("total")
+    assert sum(parts.values()) == pytest.approx(total)
+    # The 2018 decoy (log price 9) is outside both periods.
+    assert total < 1.0
+
+
+def test_unchanged_control_explains_nothing() -> None:
+    same = {"Kenya": 2, "Peru": 2}
+    parts = _parts(oaxaca(_origin_table(same, same), EARLY, LATE, ["origin"]))
+    assert parts["origin"] == pytest.approx(0.0, abs=1e-9)
+    assert parts["unexplained"] == pytest.approx(0.1)
+
+
+def test_group_share_does_not_depend_on_reference_level() -> None:
+    table = _origin_table(
+        early={"Kenya": 3, "Peru": 2, "Brazil": 1},
+        late={"Kenya": 1, "Peru": 2, "Brazil": 3},
+    )
+    kenya = _parts(
+        oaxaca(table, EARLY, LATE, ["origin"], references={"origin": "Kenya"})
+    )
+    peru = _parts(oaxaca(table, EARLY, LATE, ["origin"], references={"origin": "Peru"}))
+    assert kenya["origin"] == pytest.approx(peru["origin"], abs=1e-9)
+    assert kenya["origin"] > 0.1  # the late mix leans to dearer Brazil
+
+
+def test_percent_is_exp_minus_one() -> None:
+    total = oaxaca(_oaxaca_table(), EARLY, LATE, ["rating"]).filter(
+        pl.col("part") == "total"
+    )
+    assert total["percent"][0] == pytest.approx(100 * (math.exp(0.7) - 1))
+
+
+def test_oaxaca_needs_reviews_in_both_periods() -> None:
+    with pytest.raises(ValueError, match="2030"):
+        oaxaca(_oaxaca_table(), EARLY, range(2030, 2031), ["rating"])

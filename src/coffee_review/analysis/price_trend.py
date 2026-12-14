@@ -229,6 +229,73 @@ def year_index(
     )
 
 
+def oaxaca(
+    table: pl.DataFrame,
+    early: range,
+    late: range,
+    controls: Sequence[str] = ALL_CONTROLS,
+    *,
+    references: Mapping[str, str] | None = None,
+) -> pl.DataFrame:
+    """Split the change in mean log price between two periods (Oaxaca-Blinder).
+
+    The twofold split, with reference coefficients from one regression on
+    both periods that includes a period indicator (the Jann / Fortin
+    variant), so the period difference itself stays out of the coefficients:
+
+    - explained, per control group: the change in the group's column means
+      times their coefficients ("the mix changed");
+    - unexplained: the rest ("the same mix got dearer").
+
+    Args:
+        table: ``model_table`` output.
+        early: The early period's years.
+        late: The late period's years.
+        controls: Names from ``CONTROL_GROUPS``.
+        references: Reference level per categorical column (a group's
+            explained part doesn't depend on it).
+
+    Returns:
+        ``part, log_points, percent``: one row per control group in
+        ``controls`` order, then ``unexplained``, then ``total``.
+        ``percent`` is ``100 * (exp(log_points) - 1)``.
+    """
+    rows = table.filter(pl.col("year").is_in([*early, *late]))
+    is_late = rows["year"].is_in(list(late)).to_numpy()
+    if is_late.all() or not is_late.any():
+        msg = f"no reviews in one of the periods {early} and {late}"
+        raise ValueError(msg)
+    matrix, names = design_matrix(rows, controls, references=references)
+    log_price = rows["log_price"].to_numpy()
+    fit = sm.OLS(
+        log_price,
+        np.column_stack([np.ones(rows.height), matrix, is_late.astype(float)]),
+    ).fit()
+    coefficients = fit.params[1 : 1 + len(names)]
+    shift = matrix[is_late].mean(axis=0) - matrix[~is_late].mean(axis=0)
+    contributions = dict(zip(names, shift * coefficients, strict=True))
+    total = float(log_price[is_late].mean() - log_price[~is_late].mean())
+    parts = {
+        group: float(
+            sum(
+                value
+                for name, value in contributions.items()
+                if name.split("=")[0] in CONTROL_GROUPS[group]
+            )
+        )
+        for group in controls
+    }
+    parts["unexplained"] = total - sum(parts.values())
+    parts["total"] = total
+    return pl.DataFrame(
+        {
+            "part": list(parts),
+            "log_points": list(parts.values()),
+            "percent": [100 * float(np.expm1(value)) for value in parts.values()],
+        }
+    )
+
+
 def _stack(columns: Sequence[np.ndarray], height: int) -> np.ndarray:
     """Columns side by side; an empty (height, 0) matrix when there are none."""
     return np.column_stack(columns) if columns else np.empty((height, 0))
