@@ -11,12 +11,18 @@ from coffee_review.analysis.flavour import (
     KeywordMatrix,
     Method,
     cluster,
+    cluster_quality,
+    cluster_stability,
     cluster_ward,
+    cramers_v,
     era_vocabulary,
+    grade,
     k_scores,
     keyword_matrix,
     load_structure_words,
     reduce,
+    stability_scan,
+    top_keywords,
 )
 
 
@@ -116,3 +122,90 @@ def test_k_scores_prefer_the_planted_k() -> None:
     scores = k_scores(vectors, [2, 3, 4, 5], method="kmeans")
     assert scores.columns == ["k", "silhouette", "calinski_harabasz", "davies_bouldin"]
     assert scores.sort("silhouette", descending=True)["k"][0] == 3
+
+
+def _vectors() -> np.ndarray:
+    return reduce(_planted_matrix(), components=COMPONENTS).vectors
+
+
+def test_planted_clusters_are_stable_and_coherent() -> None:
+    matrix = _planted_matrix()
+    vectors = reduce(matrix, components=COMPONENTS).vectors
+    labels = cluster(vectors, 3, method="kmeans")
+    stability = cluster_stability(vectors, labels, method="kmeans", boots=20)
+    quality = cluster_quality(vectors, labels, matrix, stability=stability)
+    assert (quality["stability"] >= 0.95).all()
+    assert (quality["coherence"] == 1.0).all()
+    assert (quality["grade"] == "trustworthy").all()
+    assert quality["size"].to_list() == [30, 30, 30]
+
+
+def test_too_many_clusters_are_unstable() -> None:
+    scan = stability_scan(_vectors(), [3, 6], method="ward", boots=20)
+    rows = dict(scan.select("k", "min_stability").iter_rows())
+    assert rows[3] > 0.9
+    assert rows[6] < 0.75
+
+
+def test_top_keywords_skip_rare_high_lift_words() -> None:
+    # A keyword on 1 of 30 members of one group has a huge lift, but a
+    # share under 10%, so it must not name the family.
+    matrix = _planted_matrix(extra={"g0_r00": ["oddity"]})
+    tops = top_keywords(matrix, _truth())
+    assert "oddity" not in tops["keyword"].to_list()
+    assert tops.filter(pl.col("cluster") == 0)["keyword"].str.starts_with("g0_").all()
+
+
+def test_tiny_cluster_stability_is_finite() -> None:
+    # A one-member cluster is often absent from a resample: it scores 0
+    # there, never NaN.
+    labels = _truth().copy()
+    labels[0] = 3
+    stability = cluster_stability(
+        _vectors(), labels, method="kmeans", boots=30, n_init=5
+    )
+    assert stability["stability"].is_nan().sum() == 0
+    assert stability["stability"].is_between(0.0, 1.0).all()
+
+
+def test_cluster_without_common_keywords_still_reported() -> None:
+    matrix = _planted_matrix()
+    labels = _truth().copy()
+    labels[:2] = 3  # a tiny cluster of two
+    stability = pl.DataFrame(
+        {"cluster": [0, 1, 2, 3], "stability": [1.0, 1.0, 1.0, 0.0]}
+    )
+    quality = cluster_quality(
+        reduce(matrix, components=COMPONENTS).vectors,
+        labels,
+        matrix,
+        stability=stability,
+    )
+    assert quality.height == 4
+
+
+@pytest.mark.parametrize(
+    ("stability", "silhouette", "coherence", "expected"),
+    [
+        (0.9, 0.1, 0.9, "trustworthy"),
+        (0.9, -0.1, 0.9, "tentative"),
+        (0.7, 0.1, 0.9, "tentative"),
+        (0.5, 0.5, 1.0, "dissolving"),
+        (0.9, 0.1, 0.5, "tentative"),
+    ],
+)
+def test_grade(
+    stability: float, silhouette: float, coherence: float, expected: str
+) -> None:
+    assert grade(stability, silhouette, coherence) == expected
+
+
+def test_cramers_v_extremes() -> None:
+    a = ["x", "y", "z"] * 40
+    assert cramers_v(a, a) == pytest.approx(1.0, abs=0.02)
+    rng = np.random.default_rng(0)
+    noise = cramers_v(
+        rng.integers(0, 3, 3000).tolist(), rng.integers(0, 3, 3000).tolist()
+    )
+    assert noise < 0.05
+    assert cramers_v(a, ["one decade"] * len(a)) == 0.0

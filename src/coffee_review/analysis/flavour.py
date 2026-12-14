@@ -20,12 +20,14 @@ import numpy as np
 import polars as pl
 from scipy import sparse
 from scipy.cluster.hierarchy import fcluster, linkage
+from scipy.stats import chi2_contingency
 from sklearn.cluster import KMeans
 from sklearn.decomposition import TruncatedSVD
 from sklearn.feature_extraction.text import TfidfTransformer
 from sklearn.metrics import (
     calinski_harabasz_score,
     davies_bouldin_score,
+    silhouette_samples,
     silhouette_score,
 )
 from sklearn.preprocessing import normalize
@@ -37,6 +39,21 @@ if TYPE_CHECKING:
 
 Method = Literal["kmeans", "ward"]
 """The two clustering methods compared."""
+
+Grade = Literal["trustworthy", "tentative", "dissolving"]
+"""How far a cluster can be believed."""
+
+STABLE = 0.75
+"""Bootstrap Jaccard stability at or above which a cluster is stable."""
+
+DISSOLVING = 0.6
+"""Stability below which a cluster dissolves under resampling."""
+
+COHERENT = 0.8
+"""Share of members carrying a top keyword for a cluster to be coherent."""
+
+MIN_SHARE = 0.10
+"""Share of a cluster's members a keyword needs to be one of its top keywords."""
 
 
 def load_tasting_keywords(con: duckdb.DuckDBPyConnection) -> pl.DataFrame:
@@ -267,3 +284,266 @@ def k_scores(
             }
         )
     return pl.DataFrame(rows)
+
+
+def _best_jaccard(
+    labels: np.ndarray, present: np.ndarray, resampled: np.ndarray
+) -> np.ndarray:
+    """Each original cluster's best Jaccard match among the resample's clusters.
+
+    Args:
+        labels: Original labels 0..k-1 for every review.
+        present: Which reviews were drawn into the resample.
+        resampled: The resample's label for each drawn review (any value
+            where ``present`` is false).
+
+    A cluster with no members drawn scores 0.
+    """
+    k = int(labels.max()) + 1
+    original = labels[present]
+    fresh = resampled[present]
+    m = int(fresh.max()) + 1
+    table = np.zeros((k, m))
+    np.add.at(table, (original, fresh), 1)
+    sizes_a = table.sum(axis=1, keepdims=True)
+    sizes_b = table.sum(axis=0, keepdims=True)
+    union = sizes_a + sizes_b - table
+    jaccard = np.divide(table, union, out=np.zeros_like(table), where=union > 0)
+    best: np.ndarray = jaccard.max(axis=1)
+    return best
+
+
+def _resample_labels(
+    vectors: np.ndarray,
+    idx: np.ndarray,
+    ks: Sequence[int],
+    *,
+    method: Method,
+    seed: int,
+    n_init: int,
+) -> dict[int, np.ndarray]:
+    """Per-review labels from clustering one bootstrap resample at each k.
+
+    A review drawn more than once takes its copies' label (identical points
+    always share one); undrawn reviews get -1.
+    """
+    sample = vectors[idx]
+    tree = ward_tree(sample) if method == "ward" else None
+    out = {}
+    for k in ks:
+        drawn = (
+            cluster_kmeans(sample, k, seed=seed, n_init=n_init)
+            if method == "kmeans"
+            else cluster_ward(sample, k, tree=tree)
+        )
+        label_of = np.full(len(vectors), -1, dtype=np.int64)
+        label_of[idx] = drawn
+        out[k] = label_of
+    return out
+
+
+def cluster_stability(
+    vectors: np.ndarray,
+    labels: np.ndarray,
+    *,
+    method: Method,
+    boots: int = 50,
+    seed: int = 0,
+    n_init: int = 20,
+) -> pl.DataFrame:
+    """Bootstrap Jaccard stability of each cluster (Hennig 2007).
+
+    Each draw resamples the reviews with replacement, clusters the resample
+    with the same method and k, and scores each original cluster by its best
+    Jaccard overlap with a resample cluster, counting only drawn reviews.
+    Stability is the mean over draws: near 1 means the cluster comes back
+    every time.
+    """
+    rng = np.random.default_rng(seed)
+    n = len(vectors)
+    k = int(labels.max()) + 1
+    scores = np.zeros((boots, k))
+    for b in range(boots):
+        idx = rng.integers(0, n, n)
+        present = np.zeros(n, dtype=bool)
+        present[idx] = True
+        resampled = _resample_labels(
+            vectors, idx, [k], method=method, seed=seed + b, n_init=n_init
+        )[k]
+        scores[b] = _best_jaccard(labels, present, resampled)
+    return pl.DataFrame({"cluster": np.arange(k), "stability": scores.mean(axis=0)})
+
+
+def stability_scan(
+    vectors: np.ndarray,
+    ks: Sequence[int],
+    *,
+    method: Method,
+    boots: int = 20,
+    seed: int = 0,
+    n_init: int = 5,
+) -> pl.DataFrame:
+    """Mean and minimum cluster stability at each k, for choosing k.
+
+    Lighter than :func:`cluster_stability` (fewer draws, fewer k-means
+    restarts); Ward builds one tree per draw and cuts it at every k.
+    """
+    rng = np.random.default_rng(seed)
+    n = len(vectors)
+    tree = ward_tree(vectors) if method == "ward" else None
+    originals = {
+        k: (
+            cluster_kmeans(vectors, k, seed=seed, n_init=n_init)
+            if method == "kmeans"
+            else cluster_ward(vectors, k, tree=tree)
+        )
+        for k in ks
+    }
+    scores: dict[int, list[np.ndarray]] = {k: [] for k in ks}
+    for b in range(boots):
+        idx = rng.integers(0, n, n)
+        present = np.zeros(n, dtype=bool)
+        present[idx] = True
+        resampled = _resample_labels(
+            vectors, idx, ks, method=method, seed=seed + b, n_init=n_init
+        )
+        for k in ks:
+            scores[k].append(_best_jaccard(originals[k], present, resampled[k]))
+    rows = []
+    for k in ks:
+        per_cluster = np.mean(scores[k], axis=0)
+        rows.append(
+            {
+                "k": k,
+                "mean_stability": float(per_cluster.mean()),
+                "min_stability": float(per_cluster.min()),
+            }
+        )
+    return pl.DataFrame(rows)
+
+
+def top_keywords(
+    matrix: KeywordMatrix,
+    labels: np.ndarray,
+    *,
+    n: int = 5,
+    min_share: float = MIN_SHARE,
+) -> pl.DataFrame:
+    """Each cluster's most distinctive keywords.
+
+    A keyword's ``share`` is the fraction of the cluster's members carrying
+    it, ``lift`` that share over its share among all reviews, and ``score``
+    is ``share * log(lift)``. Only keywords with ``share >= min_share`` and
+    ``lift > 1`` count, so a rare word with a big lift in a handful of
+    reviews can't name a family, nor can a word every family uses.
+    """
+    dense = matrix.matrix
+    overall = np.asarray(dense.mean(axis=0)).ravel()
+    rows: list[dict[str, object]] = []
+    for c in np.unique(labels):
+        share = np.asarray(dense[labels == c].mean(axis=0)).ravel()
+        lift = np.divide(share, overall, out=np.zeros_like(share), where=overall > 0)
+        keep = (share >= min_share) & (lift > 1)
+        score = np.where(keep, share * np.log(np.where(lift > 0, lift, 1.0)), -np.inf)
+        order = [j for j in np.argsort(-score, kind="stable")[:n] if keep[j]]
+        rows.extend(
+            {
+                "cluster": int(c),
+                "rank": rank,
+                "keyword": matrix.keywords[j],
+                "share": float(share[j]),
+                "lift": float(lift[j]),
+                "score": float(score[j]),
+            }
+            for rank, j in enumerate(order, start=1)
+        )
+    schema = {
+        "cluster": pl.Int64,
+        "rank": pl.Int64,
+        "keyword": pl.String,
+        "share": pl.Float64,
+        "lift": pl.Float64,
+        "score": pl.Float64,
+    }
+    return pl.DataFrame(rows, schema=schema)
+
+
+def grade(stability: float, mean_silhouette: float, coherence: float) -> Grade:
+    """Trustworthy, tentative or dissolving, from the three measures."""
+    if stability < DISSOLVING:
+        return "dissolving"
+    if stability >= STABLE and mean_silhouette > 0 and coherence >= COHERENT:
+        return "trustworthy"
+    return "tentative"
+
+
+def cluster_quality(
+    vectors: np.ndarray,
+    labels: np.ndarray,
+    matrix: KeywordMatrix,
+    *,
+    stability: pl.DataFrame,
+) -> pl.DataFrame:
+    """One row per cluster: size, separation, stability, coherence, grade.
+
+    ``coherence`` is the share of members carrying at least one of the
+    cluster's top keywords (0 when it has none).
+    """
+    silhouettes = silhouette_samples(vectors, labels)
+    tops = top_keywords(matrix, labels)
+    column = {keyword: j for j, keyword in enumerate(matrix.keywords)}
+    stable = dict(stability.select("cluster", "stability").iter_rows())
+    rows = []
+    for c in sorted(np.unique(labels).tolist()):
+        members = labels == c
+        words = tops.filter(pl.col("cluster") == c)["keyword"].to_list()
+        if words:
+            cols = [column[w] for w in words]
+            carries = np.asarray(matrix.matrix[members][:, cols].sum(axis=1)).ravel()
+            coherence = float((carries > 0).mean())
+        else:
+            coherence = 0.0
+        sil = silhouettes[members]
+        stab = float(stable[c])
+        rows.append(
+            {
+                "cluster": c,
+                "size": int(members.sum()),
+                "mean_silhouette": float(sil.mean()),
+                "negative_silhouette_share": float((sil < 0).mean()),
+                "stability": stab,
+                "coherence": coherence,
+                "top_keywords": ", ".join(words),
+                "grade": grade(stab, float(sil.mean()), coherence),
+            }
+        )
+    return pl.DataFrame(rows)
+
+
+def cramers_v(a: Sequence[object], b: Sequence[object]) -> float:
+    """Bias-corrected Cramér's V (Bergsma 2013) between two categoricals.
+
+    0 means no association and 1 complete association. Returns 0 when
+    either variable has only one level.
+    """
+    table = (
+        pl.DataFrame({"a": [str(x) for x in a], "b": [str(x) for x in b]})
+        .group_by("a", "b")
+        .len()
+        .pivot(on="b", index="a", values="len")
+        .fill_null(0)
+        .drop("a")
+        .to_numpy()
+    )
+    r, k = table.shape
+    if r < 2 or k < 2:
+        return 0.0
+    n = table.sum()
+    chi2 = chi2_contingency(table, correction=False)[0]
+    phi2 = max(0.0, chi2 / n - (k - 1) * (r - 1) / (n - 1))
+    r_corr = r - (r - 1) ** 2 / (n - 1)
+    k_corr = k - (k - 1) ** 2 / (n - 1)
+    denominator = min(k_corr - 1, r_corr - 1)
+    if denominator <= 0:
+        return 0.0
+    return float(np.sqrt(phi2 / denominator))
