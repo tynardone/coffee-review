@@ -261,6 +261,11 @@ All from the gold tables as they are; no pipeline change.
 Designed when reached, each from the keywords and the gold tables.
 
 - **M9b.** Predict price from the keywords and the other metrics.
+  - [x] Why did prices rise? A narrative notebook,
+    `notebooks/price_over_time.py`, with the tested pieces in
+    `src/coffee_review/analysis/` (see
+    [the explainer](explainers/price-over-time.md)). Findings get written up
+    once read.
 - **M9c.** Cluster the coffees by keywords and possibly other metrics; try
   text embeddings alongside, to compare.
 - **M9d.** Statistics: has price risen over time, does it differ between
