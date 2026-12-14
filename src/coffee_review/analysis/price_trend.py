@@ -8,7 +8,7 @@ of the rise.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 import polars as pl
@@ -256,9 +256,11 @@ def oaxaca(
             explained part doesn't depend on it).
 
     Returns:
-        ``part, log_points, percent``: one row per control group in
+        ``part, log_points, percent, share``: one row per control group in
         ``controls`` order, then ``unexplained``, then ``total``.
-        ``percent`` is ``100 * (exp(log_points) - 1)``.
+        ``percent`` is ``100 * (exp(log_points) - 1)``, the part on its own
+        as a price change; ``share`` is the part's share of the total change
+        in log points (shares add up to 100, percents don't).
     """
     rows = table.filter(pl.col("year").is_in([*early, *late]))
     is_late = rows["year"].is_in(list(late)).to_numpy()
@@ -292,8 +294,20 @@ def oaxaca(
             "part": list(parts),
             "log_points": list(parts.values()),
             "percent": [100 * float(np.expm1(value)) for value in parts.values()],
+            "share": [100 * value / total for value in parts.values()],
         }
     )
+
+
+def interval_reading(
+    low: float, high: float, level: float = 100.0
+) -> Literal["below", "includes", "above"]:
+    """Where an interval sits relative to ``level`` (2010's index of 100)."""
+    if high < level:
+        return "below"
+    if low > level:
+        return "above"
+    return "includes"
 
 
 def _stack(columns: Sequence[np.ndarray], height: int) -> np.ndarray:

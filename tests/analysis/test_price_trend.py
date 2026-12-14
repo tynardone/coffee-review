@@ -11,6 +11,7 @@ import pytest
 from coffee_review.analysis.flags import FLAGS
 from coffee_review.analysis.price_trend import (
     design_matrix,
+    interval_reading,
     model_table,
     oaxaca,
     year_index,
@@ -318,3 +319,22 @@ def test_percent_is_exp_minus_one() -> None:
 def test_oaxaca_needs_reviews_in_both_periods() -> None:
     with pytest.raises(ValueError, match="2030"):
         oaxaca(_oaxaca_table(), EARLY, range(2030, 2031), ["rating"])
+
+
+def test_oaxaca_share_is_part_of_the_total_change() -> None:
+    shares = dict(
+        oaxaca(_oaxaca_table(), EARLY, LATE, ["rating"])
+        .select("part", "share")
+        .iter_rows()
+    )
+    assert shares["rating"] == pytest.approx(100 * 0.5 / 0.7)
+    assert shares["unexplained"] == pytest.approx(100 * 0.2 / 0.7)
+    assert shares["total"] == pytest.approx(100.0)
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "reading"),
+    [(82.1, 99.7, "below"), (85.1, 108.9, "includes"), (101.0, 120.0, "above")],
+)
+def test_interval_reading(low: float, high: float, reading: str) -> None:
+    assert interval_reading(low, high) == reading

@@ -20,6 +20,7 @@ def _():
         CONTROL_GROUPS,
         FIRST_YEAR,
         SAMPLE_GRAMS,
+        interval_reading,
         load_priced,
         model_table,
         oaxaca,
@@ -35,6 +36,7 @@ def _():
         Path,
         SAMPLE_GRAMS,
         connect,
+        interval_reading,
         load_priced,
         mo,
         model_table,
@@ -315,6 +317,10 @@ def _(mo, pl, px, shares, shares_long):
         title="Mean rating of priced reviews",
     )
     _first, _last = shares.row(0, named=True), shares.row(-1, named=True)
+    _anaerobic_from, _experimental_from = (
+        shares.filter(pl.col(f"Flag: {flag}") >= 2)["year"].min()
+        for flag in ("anaerobic", "experimental")
+    )
     mo.vstack(
         [
             _chart,
@@ -333,9 +339,11 @@ def _(mo, pl, px, shares, shares_long):
       {_first["Flag: natural"]:.0f}% → {_last["Flag: natural"]:.0f}%.
     - Mean rating: {_first["mean_rating"]:.1f} → {_last["mean_rating"]:.1f}.
 
-    Anaerobic and "experimental" fermentation barely existed before about
-    2019, which matches the specialty trade's history, a sign the flags are
-    picking up the real thing rather than noise.
+    Anaerobic fermentation first reaches 2% of priced reviews in
+    **{_anaerobic_from}**, and "experimental" processing in
+    **{_experimental_from}**: late arrivals, which matches the specialty
+    trade's history, a sign the flags pick up the real thing rather than
+    noise.
     """),
         ]
     )
@@ -418,9 +426,9 @@ def _(mo):
     ## 4. Do those things go with price?
 
     **Why we're looking.** A change in mix matters only if the things that
-    became more common are priced differently. Taiwanese roasters doubled
-    their share, but if their coffees cost the same as everyone else's, that
-    can't move the average.
+    became more common are priced differently. Taiwanese roasters became
+    far more common (section 3), but if their coffees cost the same as
+    everyone else's, that can't move the average.
 
     **Method.** The median price per 100 g with and without each feature,
     one feature at a time. This is deliberately crude: it doesn't hold
@@ -587,7 +595,7 @@ def _(ALL_CONTROLS, pl, table, year_index, yearly):
 
 
 @app.cell
-def _(mo, nested, pl, px, step_order):
+def _(interval_reading, mo, nested, pl, px, step_order):
     _chart = px.line(
         nested,
         x="year",
@@ -607,6 +615,13 @@ def _(mo, nested, pl, px, step_order):
         label: _by_step[label] - _by_step[previous]
         for previous, label in zip(step_order[1:], step_order[2:], strict=False)
     }
+    _full_reading = {
+        "below": "once the mix is held fixed, the rise is gone, and the "
+        "index is significantly *below* 2010's level.",
+        "includes": "once the mix is held fixed, there is no clear change "
+        "from 2010.",
+        "above": "even with the mix held fixed, prices rose, though less.",
+    }[interval_reading(_full["low"], _full["high"])]
     _biggest = sorted(_changes, key=lambda label: _changes[label])[:2]
     _rows = "\n    ".join(
         f"| {label} | {_by_step[label]:.0f} | "
@@ -615,6 +630,18 @@ def _(mo, nested, pl, px, step_order):
         for label in step_order
     )
     _country = _changes["+ roaster country"]
+    _geometric, _median_last = (
+        _by_step["Year only (geometric mean)"],
+        _by_step["Raw median (section 1)"],
+    )
+    _geometric_note = (
+        f"The geometric mean (year only, {_geometric:.0f}) rises more than the "
+        f"median ({_median_last:.0f}): the dear end moved faster than the "
+        "middle, which section 8 looks at."
+        if _geometric > _median_last
+        else f"The geometric mean (year only, {_geometric:.0f}) rises no more "
+        f"than the median ({_median_last:.0f})."
+    )
     mo.vstack(
         [
             _chart,
@@ -629,11 +656,9 @@ def _(mo, nested, pl, px, step_order):
     The two biggest drops come from **{_biggest[0].removeprefix("+ ")}** and
     **{_biggest[1].removeprefix("+ ")}**. With every control in, the
     {_last["year"][0]} index is **{_full["index"]:.0f}** (95% interval
-    {_full["low"]:.0f} to {_full["high"]:.0f}): once the mix is held fixed,
-    there is no clear rise.
+    {_full["low"]:.0f} to {_full["high"]:.0f}): {_full_reading}
 
-    Note the geometric mean (year only) rises more than the median: the
-    dear end moved faster than the middle, which section 8 looks at.
+    {_geometric_note}
     Adding roaster country moves the index by {_country:+.0f}. Here,
     roaster country is added *before* pack size, so it also picks up that
     Taiwanese roasters sell in smaller bags; section 7 separates the two.
@@ -804,6 +829,25 @@ def _(decomposition, mo, pl, px, table):
         .select("part", "percent")
         .iter_rows()
     )
+    _share = dict(
+        decomposition.filter(pl.col("version") == "With rating")
+        .select("part", "share")
+        .iter_rows()
+    )
+    _names = {
+        "origin": "Origin",
+        "roaster_country": "Roaster country",
+        "pack": "Pack size",
+        "variety_process": "Variety and process",
+        "roast": "Roast",
+        "rating": "Rating",
+        "unexplained": "Unexplained (same mix, price change)",
+        "total": "Total",
+    }
+    _table_rows = "\n    ".join(
+        f"| {_names[part]} | {_share[part]:.0f}% | {_with[part]:+.0f}% |"
+        for part in _share
+    )
     _packs = dict(
         table.group_by("roaster_country")
         .agg(pl.col("log_grams").exp().median())
@@ -840,12 +884,17 @@ def _(decomposition, mo, pl, px, table):
     **{_with["total"]:.0f}%** between 2010–13 and 2023–26. With rating in
     the model:
 
-    - pack size explains about **{_with["pack"]:.0f}%**,
-    - rating **{_with["rating"]:.0f}%**,
-    - variety and process **{_with["variety_process"]:.0f}%**,
-    - roaster country **{_with["roaster_country"]:.0f}%**,
-    - origin {_with["origin"]:.0f}% and roast {_with["roast"]:.0f}%,
-    - leaving **{_with["unexplained"]:.0f}%** unexplained.
+    | Part | Share of the change | On its own, as a price change |
+    |---|---|---|
+    {_table_rows}
+
+    The **share** column splits the change in log points, so shares add up
+    to 100% (a negative share pulled the other way). The last column is
+    each part turned into a price change on its own (`exp(x) − 1`); those
+    don't add up, so read shares when comparing parts. Pack size accounts
+    for about **{_share["pack"]:.0f}%** of the change, rating
+    **{_share["rating"]:.0f}%**, variety and process
+    **{_share["variety_process"]:.0f}%**.
 
     Without rating, the unexplained part is **{_without["unexplained"]:.0f}%**.
     {_unexplained_reading}
@@ -950,6 +999,25 @@ def _(mo, percentiles, pl, px, usd_index, usd_reviews):
         .select("percentile", "index")
         .iter_rows()
     )
+    _usd_controls, _all_controls = (
+        _u["USD only: all controls"],
+        _u["All currencies: all controls"],
+    )
+    _usd_reading = (
+        "Both sit on the same side of 100, so currency conversion is not "
+        "what's behind the result."
+        if (_usd_controls - 100) * (_all_controls - 100) > 0
+        else "They fall on opposite sides of 100, so currency conversion "
+        "matters to the like-for-like result: treat it with care."
+    )
+    _spread_reading = (
+        "The dear end moved furthest: the spread **widened**, consistent "
+        "with more premium lots entering the reviews rather than everything "
+        "getting dearer."
+        if _p["p90"] > _p["p50"] > _p["p10"]
+        else "The percentiles did not fan out in order, so the spread did "
+        "not simply widen."
+    )
     mo.vstack(
         [
             _usd,
@@ -958,14 +1026,11 @@ def _(mo, percentiles, pl, px, usd_index, usd_reviews):
     **What it shows.** On US-dollar prices only, the {_last_year} index is
     {_u["USD only: year only"]:.0f} before controls and
     **{_u["USD only: all controls"]:.0f}** with them (all currencies:
-    {_u["All currencies: all controls"]:.0f}). Currency conversion is not
-    what's behind the result.
+    {_u["All currencies: all controls"]:.0f}). {_usd_reading}
 
-    The percentiles have not moved together. By the last year the 10th
-    percentile is at **{_p["p10"]:.0f}**, the median at **{_p["p50"]:.0f}**
-    and the 90th at **{_p["p90"]:.0f}** (2010 = 100). The dear end moved
-    furthest: the spread **widened**, consistent with more premium lots
-    entering the reviews rather than everything getting dearer.
+    By the last year the 10th percentile is at **{_p["p10"]:.0f}**, the
+    median at **{_p["p50"]:.0f}** and the 90th at **{_p["p90"]:.0f}**
+    (2010 = 100). {_spread_reading}
     """),
         ]
     )
@@ -981,7 +1046,17 @@ def _(mo):
 
 
 @app.cell
-def _(decomposition, last_year, mo, nested, pl, raw_rise, step_order, within):
+def _(
+    decomposition,
+    interval_reading,
+    last_year,
+    mo,
+    nested,
+    pl,
+    raw_rise,
+    step_order,
+    within,
+):
     _with = dict(
         decomposition.filter(pl.col("version") == "With rating")
         .select("part", "percent")
@@ -998,36 +1073,52 @@ def _(decomposition, last_year, mo, nested, pl, raw_rise, step_order, within):
     _fe = within.filter(
         (pl.col("year") == last_year) & pl.col("model").str.contains("fixed")
     ).row(0, named=True)
-    # A verdict only when both like-for-like indexes agree, interval and all.
-    if _full["high"] < 100 and _fe["high"] < 100:
-        _verdict = "like-for-like coffee got **cheaper**"
-    elif _full["low"] > 100 and _fe["low"] > 100:
+    # Read each like-for-like index's interval on its own, then combine.
+    _readings = {
+        "below": "significantly **below** 2010's level",
+        "includes": "not distinguishable from 2010's level",
+        "above": "significantly **above** 2010's level",
+    }
+    _full_says = interval_reading(_full["low"], _full["high"])
+    _fe_says = interval_reading(_fe["low"], _fe["high"])
+    if "above" not in (_full_says, _fe_says):
+        _verdict = "like-for-like coffee **did not get dearer**"
+    elif _full_says == _fe_says == "above":
         _verdict = "like-for-like coffee **also got dearer**, though less"
     else:
-        _verdict = (
-            "like-for-like coffee **did not clearly get dearer**: both "
-            "like-for-like indexes sit at or below 2010's level, and their "
-            "intervals reach 100"
-            if max(_full["index"], _fe["index"]) <= 100
-            else "like-for-like coffee shows **no clear change**"
-        )
+        _verdict = "whether like-for-like coffee got dearer depends on the model"
+    _share = dict(
+        decomposition.filter(pl.col("version") == "With rating")
+        .select("part", "share")
+        .iter_rows()
+    )
     _offset = (
-        f", partly offset by the move to Taiwanese roasters "
-        f"({_with['roaster_country']:.0f}%)"
-        if _with["roaster_country"] < 0
-        else f", and the move to Taiwanese roasters ({_with['roaster_country']:.0f}%)"
+        f"; the move to Taiwanese roasters pulled the other way "
+        f"({_share['roaster_country']:.0f}%)"
+        if _share["roaster_country"] < 0
+        else f", and the move to Taiwanese roasters {_share['roaster_country']:.0f}%"
+    )
+    _same_sign = _with["unexplained"] * _without["unexplained"] > 0
+    _rating_note = (
+        "the same sign, so the conclusion doesn't hang on rating"
+        if _same_sign
+        else "a different sign, so the conclusion depends on whether rating "
+        "is treated as quality or as the scale drifting"
     )
     mo.md(f"""
     **The answer.** The median real price per 100 g of reviewed coffee rose
     {raw_rise:.0f}% from 2010 to {last_year}, but {_verdict}. Holding
     origin, roaster country, pack size, variety, process, roast and rating
     fixed, the {last_year} index is {_full["index"]:.0f} (95% interval
-    {_full["low"]:.0f} to {_full["high"]:.0f}; 2010 = 100); within the same
-    roasters it is {_fe["index"]:.0f} ({_fe["low"]:.0f} to {_fe["high"]:.0f}).
-    The rise is mostly the **mix**: smaller bags of premium lots (pack size,
-    {_with["pack"]:.0f}%), higher-rated coffees ({_with["rating"]:.0f}%),
-    and more Geisha and experimental processing
-    ({_with["variety_process"]:.0f}%){_offset}.
+    {_full["low"]:.0f} to {_full["high"]:.0f}; 2010 = 100), {_readings[_full_says]}.
+    Within the same roasters it is {_fe["index"]:.0f} ({_fe["low"]:.0f} to
+    {_fe["high"]:.0f}), {_readings[_fe_says]}. The rise is mostly the
+    **mix**. Of the change between 2010–13 and 2023–26, smaller bags of
+    premium lots (pack size) account for {_share["pack"]:.0f}%, higher-rated
+    coffees {_share["rating"]:.0f}%, and more Geisha and experimental
+    processing {_share["variety_process"]:.0f}%{_offset}. Shares of a
+    change can pass 100% when other parts pull the opposite way: here the
+    unexplained part is {_share["unexplained"]:.0f}%.
 
     **Limits.**
 
@@ -1038,7 +1129,7 @@ def _(decomposition, last_year, mo, nested, pl, raw_rise, step_order, within):
       arithmetically, not that bags caused it.
     - Rating is partly the reviewer's scale drifting upward; without rating
       the unexplained part is {_without["unexplained"]:.0f}% rather than
-      {_with["unexplained"]:.0f}%, the same conclusion.
+      {_with["unexplained"]:.0f}%: {_rating_note}.
     - The process flags only see what titles and notes state, so they miss
       many coffees and understate process effects.
     - Inflation is US CPI; for non-US roasters it is applied after

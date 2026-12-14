@@ -60,3 +60,8 @@ def test_load_price_flags_covers_every_flag() -> None:
     terms = load_price_flags()
     assert {t.flag for t in terms} == set(FLAGS)
     assert any(t.term == "natural" and t.exclude == ("pulp natural",) for t in terms)
+
+
+def test_hyphen_inside_a_term_still_matches() -> None:
+    assert _flags("Laura's Reserve SL-28", [])["other_rare_variety"] is True
+    assert _flags("Gesha Co-Fermented", [])["experimental"] is True
