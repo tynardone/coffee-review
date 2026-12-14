@@ -286,6 +286,15 @@ def k_scores(
     return pl.DataFrame(rows)
 
 
+def _check_labels(labels: np.ndarray) -> int:
+    """The number of clusters, after checking labels run 0..k-1 with none missing."""
+    k = int(labels.max()) + 1 if len(labels) else 0
+    if labels.min() < 0 or len(np.unique(labels)) != k:
+        msg = "cluster labels must be numbered 0..k-1 with no gaps"
+        raise ValueError(msg)
+    return k
+
+
 def _best_jaccard(
     labels: np.ndarray, present: np.ndarray, resampled: np.ndarray
 ) -> np.ndarray:
@@ -359,9 +368,9 @@ def cluster_stability(
     Stability is the mean over draws: near 1 means the cluster comes back
     every time.
     """
+    k = _check_labels(labels)
     rng = np.random.default_rng(seed)
     n = len(vectors)
-    k = int(labels.max()) + 1
     scores = np.zeros((boots, k))
     for b in range(boots):
         idx = rng.integers(0, n, n)
@@ -526,15 +535,10 @@ def cramers_v(a: Sequence[object], b: Sequence[object]) -> float:
     0 means no association and 1 complete association. Returns 0 when
     either variable has only one level.
     """
-    table = (
-        pl.DataFrame({"a": [str(x) for x in a], "b": [str(x) for x in b]})
-        .group_by("a", "b")
-        .len()
-        .pivot(on="b", index="a", values="len")
-        .fill_null(0)
-        .drop("a")
-        .to_numpy()
-    )
+    _, rows = np.unique(np.array([str(x) for x in a]), return_inverse=True)
+    _, cols = np.unique(np.array([str(x) for x in b]), return_inverse=True)
+    table = np.zeros((rows.max() + 1, cols.max() + 1))
+    np.add.at(table, (rows, cols), 1)
     r, k = table.shape
     if r < 2 or k < 2:
         return 0.0
@@ -547,3 +551,56 @@ def cramers_v(a: Sequence[object], b: Sequence[object]) -> float:
     if denominator <= 0:
         return 0.0
     return float(np.sqrt(phi2 / denominator))
+
+
+def ari_reading(ari: float) -> Literal["weak", "partial", "close"]:
+    """Words for an adjusted Rand index: below 0.3 weak, from 0.65 close."""
+    if ari >= 0.65:
+        return "close"
+    if ari >= 0.3:
+        return "partial"
+    return "weak"
+
+
+def era_reading(
+    before: float, after: float, *, margin: float = 0.1
+) -> Literal["carried_by_era_words", "persists", "rises"]:
+    """What re-clustering on all-era keywords did to the family-decade link.
+
+    Args:
+        before: Cramér's V between the original families and decade.
+        after: The same for the families from the all-era vocabulary,
+            computed on the same coffees as ``before``.
+        margin: How far V must move to count as a change.
+    """
+    if after <= before - margin:
+        return "carried_by_era_words"
+    if after >= before + margin:
+        return "rises"
+    return "persists"
+
+
+def matched_vocabulary(
+    matrix: KeywordMatrix, target: frozenset[str], *, seed: int = 0, pool: int = 5
+) -> frozenset[str]:
+    """A random control vocabulary, frequency-matched to ``target``.
+
+    For each target keyword (commonest first), picks at random one of the
+    ``pool`` unused non-target keywords whose review counts are closest.
+    The result is disjoint from ``target`` and, while keywords last, the
+    same size. Used to see how much re-clustering on any vocabulary that
+    small changes the families.
+    """
+    rng = np.random.default_rng(seed)
+    counts = np.asarray(matrix.matrix.sum(axis=0)).ravel()
+    count_of = dict(zip(matrix.keywords, counts.tolist(), strict=True))
+    available = [k for k in matrix.keywords if k not in target]
+    chosen: set[str] = set()
+    for keyword in sorted(target & set(count_of), key=lambda k: -count_of[k]):
+        if not available:
+            break
+        nearest = sorted(available, key=lambda k: abs(count_of[k] - count_of[keyword]))
+        pick = nearest[int(rng.integers(0, min(pool, len(nearest))))]
+        chosen.add(pick)
+        available.remove(pick)
+    return frozenset(chosen)

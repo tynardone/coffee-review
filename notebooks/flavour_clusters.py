@@ -24,16 +24,19 @@ def _():
         DISSOLVING,
         MIN_SHARE,
         STABLE,
+        ari_reading,
         cluster,
         cluster_quality,
         cluster_stability,
         cramers_v,
+        era_reading,
         era_vocabulary,
         k_scores,
         keyword_matrix,
         load_context,
         load_structure_words,
         load_tasting_keywords,
+        matched_vocabulary,
         reduce,
         stability_scan,
         top_keywords,
@@ -50,12 +53,14 @@ def _():
         STABLE,
         TSNE,
         adjusted_rand_score,
+        ari_reading,
         cluster,
         cluster_quality,
         cluster_stability,
         connect,
         cramers_v,
         dendrogram,
+        era_reading,
         era_vocabulary,
         go,
         k_scores,
@@ -63,6 +68,7 @@ def _():
         load_context,
         load_structure_words,
         load_tasting_keywords,
+        matched_vocabulary,
         mo,
         np,
         os,
@@ -184,6 +190,13 @@ def _(matrix, mo, pairs, pl, px, structure_words):
     )
     _structure_in_top = (_top["kind"] == "structure").sum()
     _rare_share = (_counts["reviews"] < 20).mean()
+    _rare_word = (
+        "Most keywords are rare"
+        if _rare_share > 0.5
+        else "Many keywords are rare"
+        if _rare_share >= 0.25
+        else "Few keywords are rare"
+    )
     mo.vstack(
         [
             mo.md(f"""
@@ -202,7 +215,7 @@ def _(matrix, mo, pairs, pl, px, structure_words):
 
     **What it shows.** {pairs["slug"].n_unique():,} tasting notes use
     {pairs["keyword"].n_unique():,} distinct keywords. The median note has
-    {int(_per_review["keywords"].median())} keywords. Most keywords are rare:
+    {int(_per_review["keywords"].median())} keywords. {_rare_word}:
     {_rare_share:.0%} appear in fewer than 20 reviews. {_structure_in_top} of
     the 30 commonest are structure words.
 
@@ -231,6 +244,14 @@ def _(matrix, reduce):
 @app.cell
 def _(matrix, mo, np, pl, px, reduced):
     _cumulative = np.cumsum(reduced.explained_variance_ratio)
+    _first5 = _cumulative[4] / _cumulative[-1]
+    _spread = (
+        f"the first five keep only {_first5:.0%} of what the fifty keep: the "
+        "variance is spread thinly, with no small set of dominant themes"
+        if _first5 < 0.5
+        else f"the first five keep {_first5:.0%} of what the fifty keep: a "
+        "few themes dominate"
+    )
     _fig = px.line(
         pl.DataFrame(
             {"components": np.arange(1, len(_cumulative) + 1), "share": _cumulative}
@@ -267,13 +288,14 @@ def _(matrix, mo, np, pl, px, reduced):
 
     **What it shows.** The 50 components keep
     {_cumulative[-1]:.0%} of the weighted matrix's variance. The first
-    component alone keeps {_cumulative[0]:.1%}, and the curve has no sharp
-    elbow: there's no small set of dominant themes.
+    component alone keeps {_cumulative[0]:.1%}, and {_spread}.
 
-    **So next.** Keeping only {_cumulative[-1]:.0%} sounds low, but most of the
-    remainder is the long tail of one-off word choices, which is exactly
-    what we want to ignore. Fifty is a conventional size for this, large
-    enough for many themes and small enough for distances to mean something.
+    **So next.** Keeping only {_cumulative[-1]:.0%} sounds low. The rest is
+    spread over hundreds of further directions, each adding little (the
+    50th adds {reduced.explained_variance_ratio[-1]:.2%}), so a coffee's
+    vector is a summary of its note's main themes, not the whole note.
+    Fifty is a conventional size for this, large enough for many themes and
+    small enough for distances to mean something.
     Now: how many families do these vectors support?
     """),
             _fig,
@@ -577,7 +599,17 @@ def _(chosen_k, dendrogram, family_names, go, mo, tops_wd, tree):
 
 
 @app.cell
-def _(adjusted_rand_score, labels_km, labels_wd, mo, names_km, names_wd, pl, px):
+def _(
+    adjusted_rand_score,
+    ari_reading,
+    labels_km,
+    labels_wd,
+    mo,
+    names_km,
+    names_wd,
+    pl,
+    px,
+):
     ari = float(adjusted_rand_score(labels_km, labels_wd))
     _pairs = pl.DataFrame(
         {
@@ -607,13 +639,7 @@ def _(adjusted_rand_score, labels_km, labels_wd, mo, names_km, names_wd, pl, px)
     )
     _best = _cross.sort("share", descending=True).group_by("k-means").first()
     _matched = _best.filter(pl.col("share") >= 0.75)
-    _reading = (
-        "close agreement"
-        if ari >= 0.65
-        else "partial agreement"
-        if ari >= 0.3
-        else "weak agreement"
-    )
+    agreement = ari_reading(ari)
     mo.vstack(
         [
             mo.md(f"""
@@ -627,7 +653,7 @@ def _(adjusted_rand_score, labels_km, labels_wd, mo, names_km, names_wd, pl, px)
     agreement than chance. The cross-table shows, for each k-means family,
     how its coffees split among Ward's families.
 
-    **What it shows.** ARI = **{ari:.2f}**, {_reading}.
+    **What it shows.** ARI = **{ari:.2f}**, {agreement} agreement.
     {_matched.height} of {_best.height} k-means families land mostly
     (at least 75%) in a single Ward family:
     {", ".join(f"{r['k-means']} → {r['Ward']} ({r['share']:.0%})" for r in _matched.iter_rows(named=True)) or "none"}.
@@ -639,7 +665,7 @@ def _(adjusted_rand_score, labels_km, labels_wd, mo, names_km, names_wd, pl, px)
             _fig,
         ]
     )
-    return (ari,)
+    return agreement, ari
 
 
 @app.cell
@@ -1037,45 +1063,114 @@ def _(explain, labels_km, pl):
 @app.cell
 def _(
     adjusted_rand_score,
+    ari_reading,
     associations,
     chosen_k,
     cluster,
     context,
     cramers_v,
+    era_reading,
     era_vocabulary,
     explain,
     keyword_matrix,
     labels_km,
+    matched_vocabulary,
     matrix,
+    np,
     pairs,
     pl,
     reduce,
     top_decade_share,
-    top_keywords,
 ):
     era_v = float(associations.filter(pl.col("variable") == "decade")["cramers_v"][0])
     era_triggered = era_v >= 0.3 or top_decade_share > 0.6
     remedy = None
     if era_triggered:
-        _vocabulary = era_vocabulary(pairs, context.select("slug", "review_year"))
-        _matrix = keyword_matrix(pairs, vocabulary=_vocabulary)
-        _labels = cluster(reduce(_matrix).vectors, chosen_k, method="kmeans")
         _index = {slug: i for i, slug in enumerate(matrix.slugs)}
-        _common = [i for i, slug in enumerate(_matrix.slugs) if slug in _index]
-        _original = labels_km[[_index[_matrix.slugs[i]] for i in _common]]
-        _decades = (
-            pl.DataFrame({"slug": list(_matrix.slugs)})
-            .join(explain.select("slug", "decade"), on="slug", how="left")["decade"]
-            .fill_null("unknown")
+        _decade_of = np.array(explain["decade"].to_list())
+
+        def _recluster(vocabulary):
+            # Re-cluster on a restricted vocabulary; return the new labels and
+            # the positions of their coffees among the original ones.
+            restricted = keyword_matrix(pairs, vocabulary=vocabulary)
+            keep = [i for i, slug in enumerate(restricted.slugs) if slug in _index]
+            labels = cluster(reduce(restricted).vectors, chosen_k, method="kmeans")
+            positions = np.array([_index[restricted.slugs[i]] for i in keep])
+            return restricted, labels[keep], positions
+
+        _vocabulary = era_vocabulary(pairs, context.select("slug", "review_year"))
+        _era_matrix, _era_labels, _pos = _recluster(_vocabulary)
+        _original = labels_km[_pos]
+        _decades = _decade_of[_pos].tolist()
+        _v_same = cramers_v(_original.tolist(), _decades)
+        _v_after = cramers_v(_era_labels.tolist(), _decades)
+        _ari = float(adjusted_rand_score(_original, _era_labels))
+        _controls = []
+        for _seed in range(5):
+            _m, _l, _p = _recluster(
+                matched_vocabulary(matrix, frozenset(_era_matrix.keywords), seed=_seed)
+            )
+            _controls.append(float(adjusted_rand_score(labels_km[_p], _l)))
+        _removed = sorted(set(matrix.keywords) - set(_era_matrix.keywords))
+        _old = (
+            pairs.filter(pl.col("keyword").is_in(_removed))
+            .group_by("keyword")
+            .len()
+            .sort("len", descending=True)
+            .head(12)["keyword"]
             .to_list()
         )
+        _reading = era_reading(_v_same, _v_after)
+        _link = {
+            "carried_by_era_words": (
+                f"On the same coffees, the family-decade link falls from "
+                f"V = {_v_same:.2f} to {_v_after:.2f} once only all-era words "
+                "are used: it is carried by words that weren't used in every "
+                "decade. That fits a change in *how notes were written*, but "
+                "equally a change in *the coffees* (if, say, coffees described "
+                "with cocoa nib and juicy acidity are mostly recent). This test "
+                "can't tell the two apart"
+            ),
+            "persists": (
+                f"On the same coffees, the family-decade link stays about the "
+                f"same (V = {_v_same:.2f}, then {_v_after:.2f}) with only "
+                "all-era words: the families differ by decade in ways that "
+                "words used in every decade also see, so it isn't only new "
+                "vocabulary"
+            ),
+            "rises": (
+                f"On the same coffees, the family-decade link rises (V = "
+                f"{_v_same:.2f}, then {_v_after:.2f}) with only all-era words, "
+                "so era-specific words aren't what links families to decades"
+            ),
+        }[_reading]
+        _low, _high = min(_controls), max(_controls)
+        _vs_control = (
+            f"about as much as same-sized, frequency-matched random "
+            f"vocabularies change them (ARI {_low:.2f} to {_high:.2f}), so the "
+            f"change in the families is mostly what shrinking the vocabulary "
+            f"to {len(_era_matrix.keywords)} words does, not evidence about era"
+            if _low <= _ari <= _high
+            else f"more than same-sized, frequency-matched random vocabularies "
+            f"change them (ARI {_low:.2f} to {_high:.2f}): losing the "
+            f"era-specific words in particular reshapes the families"
+            if _ari < _low
+            else f"less than same-sized, frequency-matched random vocabularies "
+            f"change them (ARI {_low:.2f} to {_high:.2f}): the all-era words "
+            f"keep more of the family structure than chance would"
+        )
         remedy = {
-            "keywords": len(_matrix.keywords),
-            "coffees": len(_matrix.slugs),
-            "ari": float(adjusted_rand_score(_original, _labels[_common])),
-            "era_v": cramers_v(_labels.tolist(), _decades),
-            "tops": top_keywords(_matrix, _labels),
-            "removed": sorted(set(matrix.keywords) - set(_matrix.keywords)),
+            "keywords": len(_era_matrix.keywords),
+            "removed": len(_removed),
+            "old": _old,
+            "coffees": len(_pos),
+            "ari": _ari,
+            "agreement": ari_reading(_ari),
+            "v_same": _v_same,
+            "v_after": _v_after,
+            "reading": _reading,
+            "link": _link,
+            "vs_control": _vs_control,
         }
     return era_triggered, era_v, remedy
 
@@ -1112,31 +1207,6 @@ def _(
     fire, so the families stand as they are.
     """
     else:
-        _removed = remedy["removed"]
-        _old = (
-            pairs.filter(pl.col("keyword").is_in(_removed))
-            .group_by("keyword")
-            .len()
-            .sort("len", descending=True)
-            .head(12)["keyword"]
-            .to_list()
-        )
-        _changed = remedy["era_v"] < era_v - 0.05
-        _kept = remedy["ari"] >= 0.65
-        _verdict = (
-            "The families largely survive with era-specific words removed, "
-            "so they aren't just eras of writing, but the era dependence "
-            "also drops"
-            if _kept and _changed
-            else "The families largely survive with era-specific words "
-            "removed, and the era dependence barely moves: the families "
-            "differ by decade because the coffees reviewed did, not just "
-            "the words"
-            if _kept
-            else "The families change substantially once era-specific words "
-            "are removed, so part of what k-means found was vocabulary "
-            "that came and went with time"
-        )
         _result = f"""
     **What it shows.** Cramér's V between family and decade is
     **{era_v:.2f}**, and the largest single-decade share of a family is
@@ -1144,15 +1214,24 @@ def _(
 
     **The remedy.** Keep only keywords used in at least 1% of reviews in
     every decade, so no family can be defined by a word that only one era
-    used. That leaves {remedy["keywords"]:,} keywords
-    ({len(_removed):,} of the original vocabulary removed; the most used
-    of those are {", ".join(_old)}) and {remedy["coffees"]:,} coffees.
-    Re-clustering with the same k gives:
+    used, and re-cluster with the same k. That rule is harsh here: it keeps
+    only **{remedy["keywords"]:,} keywords** ({remedy["removed"]:,} removed;
+    the most used of those are {", ".join(remedy["old"])}), and only
+    {remedy["coffees"]:,} coffees still have 5 or more of them. So two extra
+    precautions:
 
-    - agreement with the original families: ARI = **{remedy["ari"]:.2f}**;
-    - family × decade: V = **{remedy["era_v"]:.2f}** (was {era_v:.2f}).
+    - **Like for like.** The decade link is measured before and after on
+      the same {remedy["coffees"]:,} coffees.
+    - **A control.** Five times, pick a random vocabulary of the same size,
+      matched keyword by keyword on how often the words are used, and
+      re-cluster. That shows how much any vocabulary this small changes the
+      families, era or not.
 
-    {_verdict}.
+    **Result.** The all-era families agree with the originals at ARI =
+    **{remedy["ari"]:.2f}** ({remedy["agreement"]} agreement). That's
+    {remedy["vs_control"]}.
+
+    {remedy["link"]}.
     """
     mo.vstack(
         [
@@ -1181,6 +1260,7 @@ def _(
 
 @app.cell
 def _(
+    agreement,
     ari,
     associations,
     chosen_k,
@@ -1191,24 +1271,26 @@ def _(
     quality_km,
     quality_wd,
     remedy,
+    scores,
     trustworthy_km,
 ):
     _strongest = associations.row(0, named=True)
+    _max_sil = float(scores["silhouette"].max())
+    _separation = (
+        f"silhouettes stay at or below {_max_sil:.2f} at every k, for both methods"
+        if _max_sil < 0.25
+        else f"silhouettes reach {_max_sil:.2f}, so some k separates them reasonably"
+    )
+    _stab_km = float(quality_km["stability"].mean())
+    _stab_wd = float(quality_wd["stability"].mean())
+    _stability = (
+        "less stable" if _stab_wd < _stab_km else "at least as stable"
+    ) + f" (mean family stability {_stab_wd:.2f}, against {_stab_km:.2f})"
     _ward_trust = int((quality_wd["grade"] == "trustworthy").sum())
     _era = (
-        f"Family and decade go together (V = {era_v:.2f}). With only the "
-        f"{remedy['keywords']} keywords used in every decade, re-clustered "
-        f"families agree with the originals at ARI = {remedy['ari']:.2f} and "
-        f"the decade association becomes V = {remedy['era_v']:.2f}. "
-        + (
-            "So the families are largely styles of coffee, not eras of writing."
-            if remedy["ari"] >= 0.65
-            else "So a large part of what the keyword families capture is "
-            "*how the reviews were written in each era*, not only how the "
-            "coffees tasted. Comparing families within one era, or with "
-            "embeddings that treat old and new synonyms alike, is the "
-            "natural next test."
-        )
+        f"Family and decade go together (V = {era_v:.2f}). Re-clustering on "
+        f"the {remedy['keywords']} keywords used in every decade changes the "
+        f"families {remedy['vs_control']}. {remedy['link']}."
         if era_triggered
         else f"Families don't mostly reflect when a note was written (V = {era_v:.2f})."
     )
@@ -1218,14 +1300,13 @@ def _(
     **Findings.**
 
     1. Tasting notes from {len(matrix.slugs):,} coffees form a **continuum
-       with denser regions**, not separate islands: silhouettes stay near 0
-       at every k.
+       with denser regions**, not separate islands: {_separation}.
     2. Even so, k-means finds **{chosen_k} families that reliably come back**
        under resampling. {len(trustworthy_km)} of them pass every quality
        test ({", ".join(trustworthy_km) or "none"}); the rest are
        tentative or dissolving, and the table in section 8 says why.
-    3. Ward's method, with different assumptions, agrees only partly
-       (ARI = {ari:.2f}) and is less stable: {_ward_trust} of its
+    3. Ward's method, with different assumptions, shows {agreement}
+       agreement with k-means (ARI = {ari:.2f}) and is {_stability}: {_ward_trust} of its
        {quality_wd.height} families grade trustworthy, against
        {int((quality_km["grade"] == "trustworthy").sum())} for k-means.
     4. The families go most strongly with **{_strongest["variable"]}**

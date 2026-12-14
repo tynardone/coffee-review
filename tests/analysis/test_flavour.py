@@ -10,16 +10,19 @@ from sklearn.metrics import adjusted_rand_score
 from coffee_review.analysis.flavour import (
     KeywordMatrix,
     Method,
+    ari_reading,
     cluster,
     cluster_quality,
     cluster_stability,
     cluster_ward,
     cramers_v,
+    era_reading,
     era_vocabulary,
     grade,
     k_scores,
     keyword_matrix,
     load_structure_words,
+    matched_vocabulary,
     reduce,
     stability_scan,
     top_keywords,
@@ -209,3 +212,83 @@ def test_cramers_v_extremes() -> None:
     )
     assert noise < 0.05
     assert cramers_v(a, ["one decade"] * len(a)) == 0.0
+
+
+def test_cramers_v_values_named_like_internal_columns() -> None:
+    assert cramers_v(["x", "y"] * 20, ["a", "b"] * 20) == pytest.approx(1.0, abs=0.05)
+
+
+@pytest.mark.parametrize("bad", [[0, 2, 0, 2], [0, -1, 0, -1]])
+def test_stability_rejects_labels_not_numbered_from_zero(bad: list[int]) -> None:
+    vectors = _vectors()[:4]
+    with pytest.raises(ValueError, match="0..k-1"):
+        cluster_stability(vectors, np.array(bad), method="ward", boots=2)
+
+
+def test_cluster_with_only_common_words_has_no_top_keywords() -> None:
+    # Cluster 3's two members use only "sweet" and noise words, so no keyword
+    # is more common there than overall with a 10% share: it still gets a
+    # row, with no top keywords and coherence 0.
+    rows = {
+        f"g{g}_r{i:02d}": [f"g{g}_{j}" for j in range(4)] + ["sweet"]
+        for g in range(3)
+        for i in range(10)
+    }
+    rows["odd_1"] = ["sweet"]
+    rows["odd_2"] = ["sweet"]
+    matrix = keyword_matrix(_pairs(rows), min_reviews=1, min_keywords=1)
+    labels = np.array(
+        [
+            0
+            if s.startswith("g0")
+            else 1
+            if s.startswith("g1")
+            else 2
+            if s.startswith("g2")
+            else 3
+            for s in matrix.slugs
+        ]
+    )
+    vectors = reduce(matrix, components=5).vectors
+    stability = pl.DataFrame(
+        {"cluster": [0, 1, 2, 3], "stability": [1.0, 1.0, 1.0, 1.0]}
+    )
+    quality = cluster_quality(vectors, labels, matrix, stability=stability)
+    odd = quality.filter(pl.col("cluster") == 3).row(0, named=True)
+    assert odd["top_keywords"] == ""
+    assert odd["coherence"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("ari", "expected"),
+    [(0.1, "weak"), (0.3, "partial"), (0.64, "partial"), (0.65, "close")],
+)
+def test_ari_reading(ari: float, expected: str) -> None:
+    assert ari_reading(ari) == expected
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        (0.5, 0.2, "carried_by_era_words"),
+        (0.5, 0.45, "persists"),
+        (0.5, 0.65, "rises"),
+    ],
+)
+def test_era_reading(before: float, after: float, expected: str) -> None:
+    assert era_reading(before, after) == expected
+
+
+def test_matched_vocabulary_is_disjoint_same_size_and_similar_frequency() -> None:
+    # Keywords k00..k19 used by 20, 19, ..., 1 reviews.
+    rows: dict[str, list[str]] = {f"r{i:02d}": [] for i in range(20)}
+    for j in range(20):
+        for i in range(20 - j):
+            rows[f"r{i:02d}"].append(f"k{j:02d}")
+    matrix = keyword_matrix(_pairs(rows), min_reviews=1, min_keywords=1)
+    target = frozenset({"k00", "k02", "k04"})
+    matched = matched_vocabulary(matrix, target, seed=1, pool=2)
+    assert len(matched) == 3
+    assert not matched & target
+    counts = {f"k{j:02d}": 20 - j for j in range(20)}
+    assert sum(counts[k] for k in matched) >= sum(counts[k] for k in target) - 3 * 3
