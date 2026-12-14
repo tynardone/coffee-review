@@ -502,3 +502,33 @@ def test_rare_phrase_with_a_name_keeps_the_name_dropped() -> None:
     out = resolve_phrases(frame, 2)
 
     assert dict(out.select("keyword", "drop_reason").iter_rows())["juan"] == "person"
+
+
+def test_stopword_ending_in_a_filler_head_stays_dropped(nlp: Language) -> None:
+    frame = found(nlp, "A fine quality coffee.", stopwords=load_keyword_stopwords())
+
+    assert "fine quality" not in counted(frame)
+    assert not counted(frame)
+
+
+def test_negated_phrase_negates_its_held_back_words(nlp: Language) -> None:
+    frame = found(nlp, "The cup has no big bold dark bitter chocolate.")
+    held = frame.filter(pl.col("part_of").is_not_null())
+
+    assert not held.is_empty()
+    assert set(held["drop_reason"]) == {"negated"}
+
+
+def test_held_back_words_do_not_decide_names() -> None:
+    # "lexa" is tagged as a person in two reviews and counted alone in one;
+    # five held-back words of a phrase mustn't tip it into being a word.
+    frame = _rows(
+        ("s1", "lexa", "noun", "person", None),
+        ("s2", "lexa", "noun", "person", None),
+        ("s3", "lexa", "noun", None, None),
+        *[(f"p{i}", "lexa", "noun", None, "lexa focus") for i in range(5)],
+    )
+    settled = settle_names(frame)
+
+    assert set(settled["drop_reason"]) == {"person"}
+    assert words_tagged_as_people(frame) == []

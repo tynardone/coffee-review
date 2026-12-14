@@ -154,9 +154,13 @@ def settle_names(found: pl.DataFrame) -> pl.DataFrame:
     name: every mention of it, tagged or not, becomes ``person``, so a name
     the recogniser missed once isn't published from that review.
     """
+    # Held-back words of a phrase (``part_of``) are judged by the verdict but
+    # don't vote on it: most are dropped later with their phrase, and they
+    # mustn't tip a name into being a word.
+    own = _own_rows(found)
     person = pl.col("drop_reason") == "person"
-    as_person = pl.col("slug").filter(person).n_unique().over("keyword")
-    counted = pl.col("slug").filter(pl.col("drop_reason").is_null()).n_unique()
+    as_person = pl.col("slug").filter(person & own).n_unique().over("keyword")
+    counted = pl.col("slug").filter(pl.col("drop_reason").is_null() & own).n_unique()
     is_name = (as_person > 0) & (as_person >= counted.over("keyword"))
     return found.with_columns(
         pl.when(person & ~is_name)
@@ -179,6 +183,7 @@ def words_tagged_as_people(found: pl.DataFrame) -> list[tuple[str, int, int]]:
     """
     person = pl.col("drop_reason") == "person"
     counted = pl.col("drop_reason").is_null()
+    found = found.filter(_own_rows(found))
     return [
         (keyword, as_person, kept)
         for keyword, as_person, kept in found.group_by("keyword")
@@ -248,6 +253,13 @@ def resolve_phrases(found: pl.DataFrame, min_reviews: int) -> pl.DataFrame:
     )
 
 
+def _own_rows(found: pl.DataFrame) -> pl.Expr:
+    """Rows that are keywords in their own right, not a phrase's held-back words."""
+    if "part_of" in found.columns:
+        return pl.col("part_of").is_null()
+    return pl.lit(value=True)
+
+
 def keep_common(found: pl.DataFrame, min_reviews: int) -> pl.DataFrame:
     """``found`` with ``drop_reason = "rare"`` on counted keywords in too few reviews.
 
@@ -298,20 +310,35 @@ def _doc_keywords(
             continue
         claimed.update(t.i for t in tokens)
         words = [t for t in tokens if t.pos_ != "ADV"]
+        if len(words) > 1 and _joined(words, lemma) in stopwords:
+            # A stopword phrase stays dropped even when it ends in a filler
+            # head ("fine quality coffee"): stripping mustn't get round it.
+            yield from judged(words, 0, chunk[0])
+            continue
         while len(words) > 1 and lemma(words[-1]) in filler_heads:
             words.pop()
         if len(words) > 1:
             phrase = _joined(words, lemma)
-            yield from judged(words, 0, chunk[0])
+            own = list(judged(words, 0, chunk[0]))
+            yield from own
+            negated = any(reason == "negated" for _, _, reason, _ in own)
             # The words the phrase would split into, held back in case it's
             # too rare to keep: its last word as a noun, and the nouns and
-            # adjectives before it.
-            yield from judged([words[-1]], 1, words[-1], phrase)
-            for token in words[:-1]:
-                if token.pos_ in {"NOUN", "PROPN"} and token.dep_ != "compound":
-                    yield from judged([token], 1, token, phrase)
-                elif token.pos_ == "ADJ":
-                    yield from judged([token], 2, token, phrase)
+            # adjectives before it. They share the phrase's negation ("no
+            # big bold dark chocolate" negates chocolate too).
+            held = [(words[-1], 1)] + [
+                (token, 1 if token.pos_ in {"NOUN", "PROPN"} else 2)
+                for token in words[:-1]
+                if (token.pos_ in {"NOUN", "PROPN"} and token.dep_ != "compound")
+                or token.pos_ == "ADJ"
+            ]
+            for token, rank in held:
+                for keyword, kind, reason, part_of in judged(
+                    [token], rank, token, phrase
+                ):
+                    if negated and reason is None:
+                        reason = "negated"
+                    yield keyword, kind, reason, part_of
         elif words and words[0].pos_ in {"NOUN", "PROPN"}:
             yield from judged(words, 1, words[0])
         elif words and words[0].pos_ == "ADJ":
