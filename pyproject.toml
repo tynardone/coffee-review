@@ -32,6 +32,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 analysis = [
+    "scikit-learn>=1.10.0",
     "statsmodels>=0.15.0",
 ]
 dashboard = [
@@ -149,8 +150,8 @@ module = "notebooks.*"
 ignore_errors = true
 
 [[tool.mypy.overrides]]
-# statsmodels ships no type information.
-module = ["statsmodels", "statsmodels.*"]
+# statsmodels, scikit-learn and SciPy ship no (usable) type information.
+module = ["statsmodels", "statsmodels.*", "sklearn", "sklearn.*", "scipy", "scipy.*"]
 ignore_missing_imports = true
 
 [tool.uv]
