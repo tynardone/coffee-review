@@ -280,6 +280,11 @@ Designed when reached, each from the keywords and the gold tables.
     [flavour families](findings/flavour-families.md).
 - **M9d.** Statistics: has price risen over time, does it differ between
   origin countries, which metrics or keywords go with higher prices.
+  - [x] Which origins, features and tasting-note words carry a price
+    premium, like for like: `notebooks/price_statistics.py`, with the tested
+    pieces in `src/coffee_review/analysis/price_stats.py` (see
+    [the explainer](explainers/price-statistics.md)). Findings written up:
+    [price premiums](findings/price-premiums.md).
 
 Designed when reached.
 
