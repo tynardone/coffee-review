@@ -154,6 +154,17 @@ def test_allowed_name_kept(nlp: Language) -> None:
     assert reasons(allowed)["café de huila"] is None
 
 
+def test_phrase_with_an_allowed_name_kept(nlp: Language) -> None:
+    # The model tags "Geisha" a person; it's an allowed variety, so the
+    # phrase around it counts. A real name in the phrase still drops it.
+    text = "This Geisha variety was dried as a natural."
+    allowed = frozenset({"geisha"})
+
+    assert reasons(found(nlp, text, allowed_names=allowed))["geisha variety"] is None
+    other = "Produced by Maria Gonzalez Geisha."
+    assert "person" in set(found(nlp, other, allowed_names=allowed)["drop_reason"])
+
+
 def test_links_stripped() -> None:
     assert strip_links("Visit www.example.com or a@b.co now") == "Visit  or  now"
     assert strip_links("see https://x.org/a?b=1.") == "see ."

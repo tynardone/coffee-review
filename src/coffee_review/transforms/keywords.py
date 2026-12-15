@@ -295,8 +295,12 @@ def _doc_keywords(
         reason: str | None = None
         if keyword in stopwords:
             reason = "stopword"
-        elif keyword not in allowed_names and any(t.i in people for t in tokens):
-            # One name in a phrase makes the phrase a name ("farmer juan pérez").
+        elif keyword not in allowed_names and any(
+            t.i in people and lemma(t) not in allowed_names for t in tokens
+        ):
+            # One name in a phrase makes the phrase a name ("farmer juan
+            # pérez"), unless the word tagged as a person is an allowed one
+            # ("geisha variety").
             reason = "person"
         elif _negated(tokens, start):
             reason = "negated"
