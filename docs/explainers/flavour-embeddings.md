@@ -20,8 +20,11 @@ uv run marimo edit notebooks/flavour_embeddings.py
 ```
 
 It needs gold (`coffee-review gold`) and the clean layer (`coffee-review
-clean`). The first run downloads the model (about 64 MB, once) and embeds
-every note in a minute or two; later runs read the cache. A full run takes
+clean`). The first run downloads the model (about 64 MB) into fastembed's
+cache, under the system's temporary folder, so macOS may clear it and a
+later re-embed would download it again. Embedding every note takes a
+minute or two; later runs read the vector cache, re-embedding only notes
+that are new or whose text changed. A full run takes
 about three minutes, mostly the stability checks.
 
 ## The question
@@ -37,9 +40,11 @@ in the descriptions; if not, they may come from the keyword extraction.
 - **Embedding.** `BAAI/bge-small-en-v1.5` (384 dimensions), run locally
   with `fastembed` (ONNX runtime, no torch). A general-purpose English
   model, not trained on coffee writing.
-- **The same coffees** as the keyword analysis: roasted coffees whose
-  tasting note has at least 5 common keywords.
-- **Vectors.** PCA to 50 dimensions, the size of the keyword vectors, then
+- **The same coffees** as the keyword analysis: roasted coffees, not sold
+  green, whose tasting note has at least 5 common keywords. The notebook
+  counts the reviews left out, by reason.
+- **Vectors.** PCA to 50 dimensions (keeps the stability checks affordable,
+  drops the smallest directions and the one every note shares), then
   unit-length rows.
 - **Everything else is the keyword analysis's machinery, unchanged:** the
   k scan and stability rule, k-means and Ward, the per-family grades,
@@ -56,23 +61,25 @@ in the descriptions; if not, they may come from the keyword extraction.
   each keyword family's coffees go; a keyword family counts as *found
   again* if at least 75% of its coffees land in one embedding family. Each
   set's decade link, share of rating variation explained, and price spread
-  are set side by side.
+  are set side by side, all at the same k, since more families alone would
+  raise each of them.
 
 ## How it's built
 
 | Piece | What it does |
 |---|---|
-| `analysis/embeddings.py` | `load_tasting_notes` (slug and note from the clean layer, blanks dropped), `embed_notes` (unit vectors in the order asked for, embedding only what the cache lacks for that model), `fastembed_embedder` (the real model, loaded lazily). |
+| `analysis/embeddings.py` | `load_tasting_notes` (slug and note from the clean layer, blanks dropped), `embed_notes` (unit vectors in the order asked for, embedding only what the cache lacks for that model and note text), `fastembed_embedder` (loads the real model when called; the notebook calls it only if something isn't cached). |
 | `notebooks/flavour_embeddings.py` | Ten sections, each why we're looking → method → evidence → what it shows → what next. |
 
 `embed_notes` is tested with a fake embedder: row order, unit length,
-cache reuse and top-ups, a different model recomputing, batches, and
-errors for missing or duplicated notes (`tests/analysis/test_embeddings.py`).
+cache reuse and top-ups, a different model or changed text recomputing,
+batches, and errors for missing, blank or duplicated notes (`tests/analysis/test_embeddings.py`).
 The tests never need the model.
 
 ## Privacy
 
 Review text stays on this machine. The model runs locally, nothing is sent
-anywhere, and the cache holds only `slug, model, vector`. The notebook
+anywhere, and the cache holds only `slug, model, text_hash, vector` (a
+SHA-256 hash, which can't be read back as the note). The notebook
 shows keywords, aggregates, titles and roaster names, never text, and its
 computed outputs (`notebooks/__marimo__/`) are git-ignored.

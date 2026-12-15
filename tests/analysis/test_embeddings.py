@@ -115,7 +115,7 @@ def test_cache_holds_no_text(tmp_path: Path) -> None:
     cache = tmp_path / "c.parquet"
     embed_notes(NOTES, ["a"], embed=FakeEmbedder(), model="m", cache=cache)
 
-    assert pl.read_parquet(cache).columns == ["slug", "model", "vector"]
+    assert pl.read_parquet(cache).columns == ["slug", "model", "text_hash", "vector"]
 
 
 def test_embeds_in_batches(tmp_path: Path) -> None:
@@ -162,3 +162,30 @@ def test_load_tasting_notes_drops_blank_notes() -> None:
 
     assert notes.columns == ["slug", "text"]
     assert notes["slug"].to_list() == ["a"]
+
+
+def test_changed_text_is_recomputed(tmp_path: Path) -> None:
+    cache = tmp_path / "c.parquet"
+    embed_notes(NOTES, ["a"], embed=FakeEmbedder(), model="m", cache=cache)
+    again = FakeEmbedder()
+    out = embed_notes(_notes(("a", "fig")), ["a"], embed=again, model="m", cache=cache)
+
+    assert again.texts == ["fig"]
+    assert np.allclose(out[0], unit(VECS["fig"]))
+    assert pl.read_parquet(cache).height == 1
+
+
+@pytest.mark.parametrize("text", ["", "   ", None])
+def test_blank_notes_count_as_missing(tmp_path: Path, text: str | None) -> None:
+    notes = pl.DataFrame(
+        {"slug": ["a", "b"], "text": ["cherry", text]},
+        schema={"slug": pl.String, "text": pl.String},
+    )
+    with pytest.raises(ValueError, match="1 slug"):
+        embed_notes(
+            notes,
+            ["a", "b"],
+            embed=FakeEmbedder(),
+            model="m",
+            cache=tmp_path / "c.parquet",
+        )

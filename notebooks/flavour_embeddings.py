@@ -156,13 +156,26 @@ def _(
     _con = connect(gold_path)
     pairs = load_tasting_keywords(_con)
     context = load_context(_con)
+    green_slugs = set(
+        _con.sql("select slug from reviews where coalesce(sold_green, false)")
+        .pl()["slug"]
+        .to_list()
+    )
     _con.close()
     matrix = keyword_matrix(pairs)
     structure_words = load_structure_words()
     _clean = open_clean_store(Settings())
     notes = load_tasting_notes(_clean)
     _clean.close()
-    return cache_path, context, matrix, notes, pairs, structure_words
+    return (
+        cache_path,
+        context,
+        green_slugs,
+        matrix,
+        notes,
+        pairs,
+        structure_words,
+    )
 
 
 @app.cell
@@ -181,18 +194,27 @@ def _(MODEL, cache_path, embed_notes, fastembed_embedder, matrix, notes):
 
 @app.cell
 def _(PCA, normalize, raw):
-    # Reduced to 50 dimensions, like the keyword vectors: the same size
-    # keeps the two notebooks' distances comparable and Ward's tree
-    # affordable. Rows are scaled to length 1 again afterwards.
+    # Reduced to 50 dimensions: Ward's tree and the stability checks stay
+    # affordable, the smallest directions (mostly noise) are dropped, and
+    # centring removes the direction every note shares. Rows are scaled to
+    # length 1 again afterwards.
     pca = PCA(n_components=50, random_state=0).fit(raw)
     vectors = normalize(pca.transform(raw))
     return pca, vectors
 
 
 @app.cell
-def _(matrix, mo, notes, np, pca, pl, px, raw):
+def _(green_slugs, matrix, mo, notes, np, pca, pl, px, raw):
     _cumulative = np.cumsum(pca.explained_variance_ratio_)
-    _without = len(notes) - len(matrix.slugs)
+    _left = set(notes["slug"].to_list()) - set(matrix.slugs)
+    _few = len(_left & set(matrix.dropped))
+    _green = len(_left & green_slugs)
+    _none = len(_left) - _few - _green
+    _reasons = [
+        f"{_few:,} have fewer than 5 common keywords",
+        f"{_green:,} were sold green (their notes describe the reviewer's own "
+        "roast)",
+    ] + ([f"{_none:,} have no common keyword at all"] if _none else [])
     _fig = px.line(
         pl.DataFrame(
             {"components": np.arange(1, len(_cumulative) + 1), "share": _cumulative}
@@ -205,12 +227,15 @@ def _(matrix, mo, notes, np, pca, pl, px, raw):
     _fig.update_yaxes(tickformat=".0%")
     _kept = _cumulative[-1]
     _kept_text = (
-        "most of it, so little is lost"
-        if _kept >= 0.6
-        else "less than half, but the rest is spread over hundreds of small "
-        "directions"
+        "most of it"
+        if _kept >= 0.8
+        else "less than half"
         if _kept < 0.5
-        else "a little over half; the rest is spread over many small directions"
+        else "a little over half"
+        if _kept < 0.6
+        else "about two thirds"
+        if _kept < 0.75
+        else "about three quarters"
     )
     mo.vstack(
         [
@@ -221,14 +246,17 @@ def _(matrix, mo, notes, np, pca, pl, px, raw):
 
     **Method.** The coffees are exactly the keyword notebook's:
     {len(matrix.slugs):,} roasted coffees whose tasting note has at least 5
-    common keywords. {_without:,} other roasted coffees have a tasting note
-    but too few keywords for the keyword notebook, so they're left out here
-    too. Each note becomes a {raw.shape[1]}-number vector. These are reduced
-    to 50 dimensions with PCA, as the keyword vectors were, and each scaled
-    to length 1, so distance measures direction of meaning.
+    common keywords. {len(_left):,} other roasted reviews with a tasting note
+    are left out here too, as there: {"; ".join(_reasons)}. Each note
+    becomes a {raw.shape[1]}-number vector. These are reduced to 50
+    dimensions with PCA, which keeps the stability checks affordable, drops
+    the smallest directions (mostly noise), and removes the direction every
+    note shares; each vector is then scaled to length 1, so distance
+    measures direction of meaning.
 
     **What it shows.** The 50 components keep {_kept:.0%} of the
-    embeddings' variance: {_kept_text}. The first component alone keeps
+    embeddings' variance ({_kept_text}); the rest is spread over
+    {raw.shape[1] - 50} smaller directions. The first component alone keeps
     {_cumulative[0]:.1%}.
 
     **So next.** How many families do these vectors support?
@@ -872,34 +900,43 @@ def _(
         .sort("keyword family")
     )
     _matched = _best.filter(pl.col("share") >= 0.75)
-    kw_era_v = float(
-        associations_of(_kw).filter(pl.col("variable") == "decade")["cramers_v"][0]
-    )
-    _em_chosen = [names_em[c] for c in labels_em.tolist()]
-    _r_kw, _r_em = rating_share(_kw), rating_share(_em_chosen)
+    def _decade_v(families):
+        return float(
+            associations_of(families).filter(pl.col("variable") == "decade")[
+                "cramers_v"
+            ][0]
+        )
+
+    # Every measure below is taken at the same k for both: more families
+    # alone would raise each of them.
+    kw_era_v, em_era_v = _decade_v(_kw), _decade_v(_em)
+    _r_kw, _r_em = rating_share(_kw), rating_share(_em)
 
     def _price_ratio(families):
         p = profile_of(families).filter(pl.col("priced") > 0)["median_price_100g"]
         return float(p.max() / p.min())
 
-    _p_kw, _p_em = _price_ratio(_kw), _price_ratio(_em_chosen)
+    _p_kw, _p_em = _price_ratio(_kw), _price_ratio(_em)
     comparison = pl.DataFrame(
         {
             "measure": [
                 "families (k)",
+                "agreement with the other set (ARI)",
                 "decade link (Cramér's V)",
                 "rating against year explained",
                 "highest / lowest median price",
             ],
             "keyword families": [
                 str(kw_k),
+                f"{ari_shared:.2f}",
                 f"{kw_era_v:.2f}",
                 f"{_r_kw:.1%}",
                 f"{_p_kw:.2f}×",
             ],
             "embedding families": [
-                str(chosen_k),
-                f"{era_v_em:.2f}",
+                str(kw_k),
+                f"{ari_shared:.2f}",
+                f"{em_era_v:.2f}",
                 f"{_r_em:.1%}",
                 f"{_p_em:.2f}×",
             ],
@@ -915,9 +952,9 @@ def _(
     )
     _era_text = (
         "Decade is tied about as strongly to both"
-        if abs(kw_era_v - era_v_em) < 0.05
+        if abs(kw_era_v - em_era_v) < 0.05
         else "Decade is tied more strongly to the "
-        + ("embedding" if era_v_em > kw_era_v else "keyword")
+        + ("embedding" if em_era_v > kw_era_v else "keyword")
         + " families"
     )
     _rating_text = (
@@ -935,6 +972,8 @@ def _(
         "era_text": _era_text,
         "rating_text": _rating_text,
         "kw_era_v": kw_era_v,
+        "em_era_v": em_era_v,
+        "k": kw_k,
     }
     mo.vstack(
         [
@@ -951,7 +990,8 @@ def _(
     each keyword family, how its coffees spread over the embedding
     families; a keyword family that is *found again* sends at least 75% of
     its coffees to one embedding family. The table compares what each set
-    of families goes with.
+    of families goes with, at the same k = {kw_k} for both, since more
+    families alone would raise each measure.
 
     **What it shows.** At their own chosen k the two agree at ARI =
     **{ari_chosen:.2f}** ({ari_reading(ari_chosen)} agreement). {_k_text}
@@ -959,8 +999,9 @@ def _(
     {"is" if _matched.height == 1 else "are"} found again:
     {"; ".join(f"{r['keyword family']} → {r['embedding family']} ({r['share']:.0%})" for r in _matched.iter_rows(named=True)) or "none"}.
 
-    {_era_text} (V = {kw_era_v:.2f} for keywords, {era_v_em:.2f} for
-    embeddings), and {_rating_text} ({_r_kw:.1%} against {_r_em:.1%}).
+    At k = {kw_k}: {_era_text[0].lower() + _era_text[1:]} (V = {kw_era_v:.2f}
+    for keywords, {em_era_v:.2f} for embeddings), and {_rating_text}
+    ({_r_kw:.1%} against {_r_em:.1%}).
 
     **So next.** Pull it together.
     """),
@@ -1019,8 +1060,10 @@ def _(
     3. Against the keyword families: ARI = {_c["ari_shared"]:.2f} at the
        same k, and {_c["matched"]} of {_c["of"]} keyword families
        {"is" if _c["matched"] == 1 else "are"} found again. {_verdict}
-    4. {_c["era_text"]} (V = {_c["kw_era_v"]:.2f} and {era_v_em:.2f}), and
-       {_c["rating_text"]}.
+    4. At the same k = {_c["k"]}: {_c["era_text"][0].lower() + _c["era_text"][1:]}
+       (V = {_c["kw_era_v"]:.2f} for keywords, {_c["em_era_v"]:.2f} for
+       embeddings), and {_c["rating_text"]}. At its own k = {chosen_k}, the
+       embedding families' decade link is V = {era_v_em:.2f}.
 
     **Limits.**
 
