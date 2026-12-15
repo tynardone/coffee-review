@@ -88,6 +88,5 @@ code and prose.
 
 ## Next
 
-Text embeddings: the same pipeline (k scan, both methods, the same grades,
-the same era check) on sentence embeddings of the notes, compared with
-this keyword version.
+Done: the same pipeline on sentence embeddings of the notes, compared with
+this keyword version. See [the embedding analysis](flavour-embeddings.md).

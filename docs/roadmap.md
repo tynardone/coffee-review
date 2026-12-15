@@ -272,7 +272,10 @@ Designed when reached, each from the keywords and the gold tables.
     `notebooks/flavour_clusters.py`, with the tested pieces in
     `src/coffee_review/analysis/flavour.py` (see
     [the explainer](explainers/flavour-clusters.md)).
-  - [ ] The same with text embeddings, compared with the keyword families.
+  - [x] The same with text embeddings, compared with the keyword families:
+    `notebooks/flavour_embeddings.py`, with the embedding step in
+    `src/coffee_review/analysis/embeddings.py` (see
+    [the explainer](explainers/flavour-embeddings.md)).
 - **M9d.** Statistics: has price risen over time, does it differ between
   origin countries, which metrics or keywords go with higher prices.
 
