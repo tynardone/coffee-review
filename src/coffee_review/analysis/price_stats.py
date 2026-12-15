@@ -189,6 +189,9 @@ def origin_premiums(
 
     The average is the unweighted mean of the named countries' effects (every
     level but the ``POOLS``), the regression's reference level counting as 0.
+    A level the model can't estimate is NaN and left out of the average: its
+    column was dropped, or (within roasters) no roaster sells it alongside
+    another origin, so a roaster's own effect would pass for the origin's.
 
     Returns:
         ``origin, premium, low, high, p, p_adjusted, pooled, reviews``, one
@@ -197,7 +200,15 @@ def origin_premiums(
     fit = fit_base(table, roaster_effects=roaster_effects)
     counts = dict(table.group_by("origin").len().iter_rows())
     levels = sorted(counts)
-    named = [level for level in levels if level not in POOLS]
+    reference = _commonest(table["origin"])
+    estimable = {
+        level
+        for level in levels
+        if level == reference or fit.index(f"origin={level}") is not None
+    }
+    if roaster_effects:
+        estimable &= _sold_alongside_another_origin(table)
+    named = [level for level in levels if level not in POOLS and level in estimable]
 
     def vector(level: str) -> np.ndarray:
         v = np.zeros(len(fit.names))
@@ -210,11 +221,16 @@ def origin_premiums(
     average = average / max(len(named), 1)
     rows = []
     for level in levels:
-        estimate, se, p = _estimate(fit, vector(level) - average)
+        if level in estimable:
+            estimate, se, p = _estimate(fit, vector(level) - average)
+            premium = _premium_row(estimate, se)
+        else:
+            p = float("nan")
+            premium = dict.fromkeys(("premium", "low", "high"), float("nan"))
         rows.append(
             {
                 "origin": level,
-                **_premium_row(estimate, se),
+                **premium,
                 "p": p,
                 "pooled": level in POOLS,
                 "reviews": counts[level],
@@ -230,6 +246,17 @@ def origin_premiums(
         )
         .sort("premium")
     )
+
+
+def _sold_alongside_another_origin(table: pl.DataFrame) -> set[str]:
+    """Origins sold by at least one roaster that also sells another origin."""
+    multi = (
+        table.with_columns(pl.col("roaster").fill_null("Unknown"))
+        .group_by("roaster")
+        .agg(pl.col("origin").unique())
+        .filter(pl.col("origin").list.len() > 1)
+    )
+    return set(multi["origin"].explode().to_list())
 
 
 def origin_test(table: pl.DataFrame) -> tuple[float, int, float]:

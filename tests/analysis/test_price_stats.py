@@ -341,3 +341,33 @@ def test_keyword_that_only_marks_an_origin_has_a_premium_only_without_controls()
     assert alone["significant"]
     assert alone["premium"] > 0.1
     assert not controlled["significant"]
+
+
+def test_within_roaster_origin_without_a_multi_origin_seller_is_nan() -> None:
+    base = planted()
+    extra = planted(rows=40, seed=5, origin_effects={"Yemen": 0.6}).with_columns(
+        slug=pl.format("y{}", pl.col("slug")),
+        roaster=pl.when(pl.col("slug").str.ends_with("0"))
+        .then(pl.lit("Y1"))
+        .otherwise(pl.lit("Y2")),
+    )
+    out = origin_premiums(pl.concat([base, extra]), roaster_effects=True)
+    effect = premiums(out)
+
+    assert math.isnan(effect["Yemen"])
+    assert effect["Kenya"] == pytest.approx(math.exp(0.2) - 1, abs=0.02)
+
+
+def test_origin_whose_column_is_dropped_is_not_estimable() -> None:
+    # Every 2013 review is from Yemen and Yemen is only reviewed in 2013, so
+    # the Yemen column repeats the 2013 dummy and is dropped.
+    table = planted().filter(pl.col("year") != 2013)
+    yemen = planted(rows=60, seed=7, origin_effects={"Yemen": 0.6}).with_columns(
+        slug=pl.format("y{}", pl.col("slug")),
+        year=pl.lit(2013).cast(table["year"].dtype),
+    )
+    out = origin_premiums(pl.concat([table, yemen]))
+    effect = premiums(out)
+
+    assert math.isnan(effect["Yemen"])
+    assert effect["Kenya"] == pytest.approx(math.exp(0.2) - 1, abs=0.02)
