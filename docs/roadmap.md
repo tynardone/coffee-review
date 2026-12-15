@@ -276,6 +276,8 @@ Designed when reached, each from the keywords and the gold tables.
     `notebooks/flavour_embeddings.py`, with the embedding step in
     `src/coffee_review/analysis/embeddings.py` (see
     [the explainer](explainers/flavour-embeddings.md)).
+  - [x] Findings from both readings written up:
+    [flavour families](findings/flavour-families.md).
 - **M9d.** Statistics: has price risen over time, does it differ between
   origin countries, which metrics or keywords go with higher prices.
 

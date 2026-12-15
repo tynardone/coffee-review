@@ -83,3 +83,8 @@ anywhere, and the cache holds only `slug, model, text_hash, vector` (a
 SHA-256 hash, which can't be read back as the note). The notebook
 shows keywords, aggregates, titles and roaster names, never text, and its
 computed outputs (`notebooks/__marimo__/`) are git-ignored.
+
+## Findings
+
+What this analysis and its companion found, read together:
+[flavour families](../findings/flavour-families.md).

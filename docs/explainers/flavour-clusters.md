@@ -90,3 +90,8 @@ code and prose.
 
 Done: the same pipeline on sentence embeddings of the notes, compared with
 this keyword version. See [the embedding analysis](flavour-embeddings.md).
+
+## Findings
+
+What this analysis and its companion found, read together:
+[flavour families](../findings/flavour-families.md).
