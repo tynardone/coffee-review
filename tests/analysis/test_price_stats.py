@@ -13,9 +13,15 @@ from coffee_review.analysis.flags import FLAGS
 from coffee_review.analysis.price_stats import (
     benjamini_hochberg,
     fit_base,
+    heldout_r2,
+    joint_keyword_premiums,
+    keyword_indicators,
+    keyword_premiums,
     metric_premiums,
     origin_premiums,
     origin_test,
+    roaster_folds,
+    solid_keywords,
 )
 
 ORIGIN_EFFECTS = {
@@ -185,3 +191,127 @@ def test_benjamini_hochberg_ties_and_bounds() -> None:
 
     assert adjusted.max() <= 1.0
     assert adjusted[0] == adjusted[1] == adjusted[2]
+
+
+WORD_EFFECTS = {"pricey": 0.15, "cheap": -0.1, "noise": 0.0}
+
+
+def with_words(
+    *, seed: int = 1, duplicate: bool = False
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """The planted table plus three keywords with known effects (and pairs)."""
+    table = planted()
+    rng = np.random.default_rng(seed)
+    present = {w: rng.random(table.height) < 0.4 for w in WORD_EFFECTS}
+    shift = np.zeros(table.height)
+    for word, effect in WORD_EFFECTS.items():
+        shift += effect * present[word]
+    table = table.with_columns(pl.col("log_price") + pl.Series(shift))
+    slugs = table["slug"].to_list()
+    rows = [(slugs[i], w) for w, mask in present.items() for i in np.flatnonzero(mask)]
+    if duplicate:
+        rows += [(s, "pricey2") for s, w in rows if w == "pricey"]
+    pairs = pl.DataFrame(
+        rows, schema={"slug": pl.String, "keyword": pl.String}, orient="row"
+    )
+    return table, pairs
+
+
+def test_keyword_premiums_find_planted_words() -> None:
+    table, pairs = with_words()
+    x, words, _ = keyword_indicators(table, pairs)
+    row = {
+        r["keyword"]: r for r in keyword_premiums(table, x, words).iter_rows(named=True)
+    }
+
+    assert row["pricey"]["significant"]
+    assert row["pricey"]["premium"] == pytest.approx(math.exp(0.15) - 1, abs=0.03)
+    assert row["cheap"]["significant"]
+    assert row["cheap"]["premium"] < 0
+    assert not row["noise"]["significant"]
+    assert row["pricey"]["p_adjusted"] >= row["pricey"]["p"]
+
+
+def test_keyword_indicators_follow_table_order_and_min_reviews() -> None:
+    table = planted(rows=200)
+    slugs = table["slug"].to_list()
+    pairs = pl.DataFrame(
+        [(s, "rare") for s in slugs[:49]]
+        + [(s, "edge") for s in slugs[:50]]
+        + [(s, "everywhere") for s in slugs[:151]],
+        schema={"slug": pl.String, "keyword": pl.String},
+        orient="row",
+    )
+    x, words, counts = keyword_indicators(table, pairs)
+
+    assert words == ["edge"]
+    assert counts == [50]
+    assert x[:, 0].tolist() == [1.0] * 50 + [0.0] * 150
+
+
+def test_joint_model_marks_a_duplicated_keyword_not_estimable() -> None:
+    table, pairs = with_words(duplicate=True)
+    x, words, _ = keyword_indicators(table, pairs)
+    joint = dict(
+        joint_keyword_premiums(table, x, words).select("keyword", "premium").iter_rows()
+    )
+    pair = [joint["pricey"], joint["pricey2"]]
+
+    assert sum(math.isnan(v) for v in pair) == 1
+    kept = next(v for v in pair if not math.isnan(v))
+    assert kept == pytest.approx(math.exp(0.15) - 1, abs=0.03)
+
+
+def test_solid_needs_same_sign_and_interval_excluding_zero() -> None:
+    single = pl.DataFrame(
+        {
+            "keyword": ["a", "b", "c"],
+            "premium": [0.1, 0.1, 0.1],
+            "significant": [True, True, False],
+        }
+    )
+    joint = pl.DataFrame(
+        {
+            "keyword": ["a", "b", "c"],
+            "premium": [0.08, -0.02, 0.1],
+            "low": [0.02, -0.05, 0.05],
+            "high": [0.14, 0.01, 0.15],
+        }
+    )
+    out = solid_keywords(single, joint)
+
+    assert dict(out.select("keyword", "solid").iter_rows()) == {
+        "a": True,
+        "b": False,
+        "c": False,
+    }
+
+
+def test_heldout_r2_improves_with_planted_keywords() -> None:
+    table, pairs = with_words()
+    x, _, _ = keyword_indicators(table, pairs)
+    r = heldout_r2(table, x)
+
+    assert r.height == 5
+    assert (r["r2_keywords"] > r["r2_base"]).all()
+
+
+def test_heldout_r2_noise_keyword_adds_nothing() -> None:
+    table, pairs = with_words()
+    x, words, _ = keyword_indicators(table, pairs)
+    r = heldout_r2(table, x[:, [words.index("noise")]])
+
+    assert (r["r2_keywords"] - r["r2_base"]).mean() == pytest.approx(0.0, abs=0.01)
+
+
+def test_heldout_folds_keep_roasters_apart() -> None:
+    table = planted()
+    folds = roaster_folds(table, folds=5, seed=0)
+    per_roaster = (
+        table.with_columns(fold=pl.Series(folds))
+        .group_by("roaster")
+        .agg(pl.col("fold").n_unique())
+    )
+
+    assert set(folds.tolist()) == {0, 1, 2, 3, 4}
+    assert (per_roaster["fold"] == 1).all()

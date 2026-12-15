@@ -19,6 +19,7 @@ import numpy as np
 import polars as pl
 import statsmodels.api as sm
 from scipy.stats import chi2, norm
+from sklearn.model_selection import GroupKFold
 
 from coffee_review.analysis.price_trend import (
     ALL_CONTROLS,
@@ -34,6 +35,9 @@ if TYPE_CHECKING:
 
 POOLS = frozenset({"Other", "Blend or unknown"})
 """Origin levels that are pools, not countries: left out of the average."""
+
+FDR = 0.05
+"""The Benjamini–Hochberg false discovery rate: adjusted p at most this is a finding."""
 
 MIN_KEYWORD_REVIEWS = 50
 """A keyword is tested if at least this many priced reviews have it, and lack it."""
@@ -75,6 +79,64 @@ def _base_year(table: pl.DataFrame) -> int:
     return FIRST_YEAR if FIRST_YEAR in years else min(years)
 
 
+def _design(
+    table: pl.DataFrame,
+    extra: np.ndarray | None = None,
+    extra_names: Sequence[str] = (),
+    *,
+    roaster_effects: bool = False,
+) -> tuple[np.ndarray, list[str]]:
+    """The base model's design matrix and column names, intercept first.
+
+    Columns: intercept, a dummy per non-base year, the controls (without
+    ``roaster_country`` when ``roaster_effects``, since roaster dummies
+    determine it), roaster dummies if asked, then ``extra``. A column that the
+    columns before it already explain (a constant, a duplicate) is dropped, so
+    it can't make the fit singular.
+    """
+    base = _base_year(table)
+    years = sorted(set(table["year"].to_list()) - {base})
+    columns: list[np.ndarray] = [np.ones(table.height)]
+    names = ["const"]
+    columns += [(table["year"] == year).cast(pl.Float64).to_numpy() for year in years]
+    names += [f"year={year}" for year in years]
+    controls = [
+        c for c in ALL_CONTROLS if not (roaster_effects and c == "roaster_country")
+    ]
+    control_matrix, control_names = design_matrix(table, controls)
+    columns += list(control_matrix.T)
+    names += control_names
+    if roaster_effects:
+        roasters = table["roaster"].fill_null("Unknown")
+        for level in sorted(set(roasters.to_list()) - {_commonest(roasters)}):
+            columns.append((roasters == level).cast(pl.Float64).to_numpy())
+            names.append(f"roaster={level}")
+    if extra is not None:
+        columns += list(np.asarray(extra, dtype=np.float64).T)
+        names += list(extra_names)
+    matrix = _stack(columns, table.height)
+    kept = _independent(matrix)
+    return matrix[:, kept], [names[i] for i in kept]
+
+
+def _independent(matrix: np.ndarray, tol: float = 1e-8) -> list[int]:
+    """Columns not explained by the columns before them, in order.
+
+    In an unpivoted QR, ``|R[j, j]|`` is the part of column j that the earlier
+    columns can't reach; near zero (relative to the column's size) means it
+    adds nothing.
+    """
+    r = np.linalg.qr(matrix, mode="r")
+    norms = np.linalg.norm(matrix, axis=0)
+    diagonal = np.abs(np.diag(r))
+    return [j for j in range(matrix.shape[1]) if diagonal[j] > tol * max(norms[j], 1.0)]
+
+
+def _clusters(table: pl.DataFrame) -> np.ndarray:
+    roasters = table["roaster"].fill_null("Unknown").to_numpy()
+    return np.unique(roasters, return_inverse=True)[1]
+
+
 def fit_base(
     table: pl.DataFrame,
     extra: np.ndarray | None = None,
@@ -84,43 +146,17 @@ def fit_base(
 ) -> Fit:
     """The base model M, optionally with roaster dummies and extra columns.
 
-    Columns: intercept, a dummy per non-base year, the controls (without
-    ``roaster_country`` when ``roaster_effects``, since roaster dummies
-    determine it), roaster dummies if asked, then ``extra``. Columns that are
-    constant are dropped, so they can't make the fit singular.
+    OLS on :func:`_design`'s columns, with standard errors clustered by
+    roaster. Dropped columns are absent from ``names``.
     """
-    base = _base_year(table)
-    years = sorted(set(table["year"].to_list()) - {base})
-    columns: list[np.ndarray] = [
-        (table["year"] == year).cast(pl.Float64).to_numpy() for year in years
-    ]
-    names = [f"year={year}" for year in years]
-    controls = [
-        c for c in ALL_CONTROLS if not (roaster_effects and c == "roaster_country")
-    ]
-    control_matrix, control_names = design_matrix(table, controls)
-    columns += list(control_matrix.T)
-    names += control_names
-    roasters = table["roaster"].fill_null("Unknown")
-    if roaster_effects:
-        for level in sorted(set(roasters.to_list()) - {_commonest(roasters)}):
-            columns.append((roasters == level).cast(pl.Float64).to_numpy())
-            names.append(f"roaster={level}")
-    if extra is not None:
-        columns += list(np.asarray(extra, dtype=np.float64).T)
-        names += list(extra_names)
-    kept = [i for i, values in enumerate(columns) if np.ptp(values) > 0]
-    design = np.column_stack(
-        [np.ones((table.height, 1)), _stack([columns[i] for i in kept], table.height)]
-    )
-    groups = np.unique(roasters.to_numpy(), return_inverse=True)[1]
+    design, names = _design(table, extra, extra_names, roaster_effects=roaster_effects)
     fit = sm.OLS(table["log_price"].to_numpy(), design).fit(
-        cov_type="cluster", cov_kwds={"groups": groups}
+        cov_type="cluster", cov_kwds={"groups": _clusters(table)}
     )
     return Fit(
         params=np.asarray(fit.params),
         cov=np.asarray(fit.cov_params()),
-        names=["const", *(names[i] for i in kept)],
+        names=names,
         nobs=table.height,
     )
 
@@ -238,3 +274,185 @@ def metric_premiums(table: pl.DataFrame) -> pl.DataFrame:
     return frame.with_columns(
         p_adjusted=pl.Series(benjamini_hochberg(frame["p"].to_numpy()))
     )
+
+
+def keyword_indicators(
+    table: pl.DataFrame,
+    pairs: pl.DataFrame,
+    *,
+    min_reviews: int = MIN_KEYWORD_REVIEWS,
+) -> tuple[np.ndarray, list[str], list[int]]:
+    """0/1 keyword columns in ``table``'s row order, for the eligible keywords.
+
+    A keyword is eligible when at least ``min_reviews`` rows of ``table`` have
+    it and at least ``min_reviews`` don't. ``pairs`` holds ``slug, keyword``.
+
+    Returns:
+        The matrix, the eligible keywords (sorted) and their review counts.
+    """
+    row_of = {slug: i for i, slug in enumerate(table["slug"].to_list())}
+    present = (
+        pairs.select("slug", "keyword")
+        .unique()
+        .filter(pl.col("slug").is_in(list(row_of)))
+    )
+    counts = present.group_by("keyword").len().sort("keyword")
+    eligible = counts.filter(
+        (pl.col("len") >= min_reviews) & (table.height - pl.col("len") >= min_reviews)
+    )
+    keywords = eligible["keyword"].to_list()
+    column_of = {word: j for j, word in enumerate(keywords)}
+    matrix = np.zeros((table.height, len(keywords)))
+    for slug, word in present.filter(pl.col("keyword").is_in(keywords)).iter_rows():
+        matrix[row_of[slug], column_of[word]] = 1.0
+    return matrix, keywords, eligible["len"].to_list()
+
+
+def keyword_premiums(
+    table: pl.DataFrame, indicators: np.ndarray, keywords: Sequence[str]
+) -> pl.DataFrame:
+    """Each keyword's premium on top of the base model, one keyword at a time.
+
+    p-values are corrected with Benjamini–Hochberg across the keywords; a
+    keyword is ``significant`` when its adjusted p is at most 0.05.
+
+    Returns:
+        ``keyword, reviews, premium, low, high, p, p_adjusted, significant``.
+    """
+    rows = []
+    for j, word in enumerate(keywords):
+        fit = fit_base(table, indicators[:, [j]], [word])
+        rows.append(
+            {
+                "keyword": word,
+                "reviews": int(indicators[:, j].sum()),
+                **_coefficient(fit, word),
+            }
+        )
+    frame = pl.DataFrame(
+        rows,
+        schema={
+            "keyword": pl.String,
+            "reviews": pl.Int64,
+            "premium": pl.Float64,
+            "low": pl.Float64,
+            "high": pl.Float64,
+            "p": pl.Float64,
+        },
+    )
+    adjusted = benjamini_hochberg(frame["p"].to_numpy())
+    return frame.with_columns(
+        p_adjusted=pl.Series(adjusted),
+        significant=pl.Series(np.nan_to_num(adjusted, nan=1.0) <= FDR),
+    )
+
+
+def _coefficient(fit: Fit, name: str) -> dict[str, float]:
+    """One coefficient as a premium, interval and p; NaN if it was dropped."""
+    i = fit.index(name)
+    if i is None:
+        return dict.fromkeys(("premium", "low", "high", "p"), float("nan"))
+    contrast = np.zeros(len(fit.names))
+    contrast[i] = 1.0
+    estimate, se, p = _estimate(fit, contrast)
+    return {**_premium_row(estimate, se), "p": p}
+
+
+def joint_keyword_premiums(
+    table: pl.DataFrame, indicators: np.ndarray, keywords: Sequence[str]
+) -> pl.DataFrame:
+    """Every keyword's premium in one model, as a check on one at a time.
+
+    A keyword the others (or the controls) already determine is not
+    estimable: its row is NaN.
+
+    Returns:
+        ``keyword, premium, low, high``.
+    """
+    fit = fit_base(table, indicators, keywords)
+    rows = [{"keyword": word, **_coefficient(fit, word)} for word in keywords]
+    return pl.DataFrame(
+        rows,
+        schema={
+            "keyword": pl.String,
+            "premium": pl.Float64,
+            "low": pl.Float64,
+            "high": pl.Float64,
+            "p": pl.Float64,
+        },
+    ).drop("p")
+
+
+def solid_keywords(single: pl.DataFrame, joint: pl.DataFrame) -> pl.DataFrame:
+    """One-at-a-time results with the joint estimate, and whether each is solid.
+
+    Solid: significant one at a time, the same sign in the joint model, and a
+    joint 95% interval that excludes 0.
+    """
+    both = single.join(
+        joint.select(
+            "keyword",
+            joint_premium="premium",
+            joint_low="low",
+            joint_high="high",
+        ),
+        on="keyword",
+        how="left",
+    )
+    estimable = (
+        pl.col("joint_premium").is_not_null()
+        & pl.col("joint_premium").is_not_nan()
+        & pl.col("joint_low").is_not_nan()
+        & pl.col("joint_high").is_not_nan()
+    )
+    same_sign = (pl.col("premium") > 0) == (pl.col("joint_premium") > 0)
+    excludes_zero = (pl.col("joint_low") > 0) | (pl.col("joint_high") < 0)
+    return both.with_columns(
+        solid=(pl.col("significant") & estimable & same_sign & excludes_zero).fill_null(
+            False
+        )
+    )
+
+
+def roaster_folds(table: pl.DataFrame, *, folds: int = 5, seed: int = 0) -> np.ndarray:
+    """A fold number per row, with each roaster's reviews all in one fold."""
+    splitter = GroupKFold(n_splits=folds, shuffle=True, random_state=seed)
+    assignment = np.empty(table.height, dtype=np.int64)
+    for fold, (_, test) in enumerate(
+        splitter.split(np.zeros(table.height), groups=_clusters(table))
+    ):
+        assignment[test] = fold
+    return assignment
+
+
+def heldout_r2(
+    table: pl.DataFrame, indicators: np.ndarray, *, folds: int = 5, seed: int = 0
+) -> pl.DataFrame:
+    """Out-of-sample R² of the base model, with and without the keywords.
+
+    The design is built once on the whole table, then split by roaster folds,
+    so a fold missing some level still lines up. Each fold's R² is
+    ``1 - SSE / SST`` around that fold's own mean.
+
+    Returns:
+        ``fold, r2_base, r2_keywords``.
+    """
+    y = table["log_price"].to_numpy()
+    base, _ = _design(table)
+    names = [f"kw{j}" for j in range(indicators.shape[1])]
+    full, _ = _design(table, indicators, names)
+    assignment = roaster_folds(table, folds=folds, seed=seed)
+
+    def r2(design: np.ndarray, test: np.ndarray) -> float:
+        coefficients = np.linalg.lstsq(design[~test], y[~test], rcond=None)[0]
+        residual = y[test] - design[test] @ coefficients
+        spread = y[test] - y[test].mean()
+        return float(1 - residual @ residual / (spread @ spread))
+
+    rows = []
+    for fold in range(folds):
+        test = assignment == fold
+        rows.append(
+            {"fold": fold, "r2_base": r2(base, test), "r2_keywords": r2(full, test)}
+        )
+    return pl.DataFrame(rows)
