@@ -32,6 +32,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 analysis = [
+    "fastembed>=0.10.0",
     "scikit-learn>=1.10.0",
     "statsmodels>=0.15.0",
 ]
@@ -151,7 +152,10 @@ ignore_errors = true
 
 [[tool.mypy.overrides]]
 # statsmodels, scikit-learn and SciPy ship no (usable) type information.
-module = ["statsmodels", "statsmodels.*", "sklearn", "sklearn.*", "scipy", "scipy.*"]
+module = [
+    "statsmodels", "statsmodels.*", "sklearn", "sklearn.*", "scipy", "scipy.*",
+    "fastembed", "fastembed.*",
+]
 ignore_missing_imports = true
 
 [tool.uv]
