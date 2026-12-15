@@ -67,6 +67,10 @@ roaster: all 26 origin levels keep their sign. The four dear origins stay
 +50% to +70%. Only 453 of the 983 roasters sell more than one origin, so
 only they inform that comparison.
 
+One finding doesn't survive it: Ecuador falls from +17% to +9%, and no
+longer clears the correction. Its premium may be more about which roasters
+sell it than about the coffee.
+
 ### 3. What the measurable features are worth
 
 | Feature | Premium | 95% interval |
@@ -93,7 +97,8 @@ no single word stands out. The nearest misses are *spice* (+7%) and
 *lychee* (+10%), both at a corrected p of 0.10.
 
 The words do follow price. Hold only the year fixed, and 132 keywords carry
-a premium that survives the correction. That signal is carried by origin,
+a premium or discount that survives the correction (65 premiums, 67
+discounts). That signal is carried by origin,
 variety and rating: a word that marks a Panama Geisha or a high score is
 priced as the origin, the variety or the score.
 
@@ -117,8 +122,8 @@ columns fit the training roasters' quirks, and the quirks don't carry over.
   ([flavour findings](flavour-families.md)), but the family's words carry no
   premium of their own. Its price comes from the origins, varieties and
   scores it goes with.
-- **Origin premiums can be quoted with their intervals.** They hold up
-  within roasters.
+- **Origin premiums can be quoted with their intervals.** The large ones
+  hold up within roasters; Ecuador's doesn't.
 
 ## Limits
 

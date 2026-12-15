@@ -184,7 +184,7 @@ def _(mo, origin_test, table):
 
     **So next.** Which origins, and by how much.
     """)
-    return (origin_matters,)
+    return origin_matters, wald_p
 
 
 @app.cell
@@ -215,9 +215,18 @@ def _(FDR, mo, multi_origin_roasters, origin_matters, origins, pl, px, roasters,
     _found = _named.filter(pl.col("p_adjusted") <= FDR) if origin_matters else _named.head(0)
     _above = _found.filter(pl.col("premium") > 0).sort("premium", descending=True)
     _below = _found.filter(pl.col("premium") < 0).sort("premium")
-    _agree = _both.filter(
+    _comparable = _both.filter(
+        pl.col("premium").is_not_nan() & pl.col("w_premium").is_not_nan()
+    )
+    _agree = _comparable.filter(
         (pl.col("premium") > 0) == (pl.col("w_premium") > 0)
     ).height
+    _lost = ", ".join(
+        _both.filter(
+            pl.col("origin").is_in(_found["origin"].to_list())
+            & ~(pl.col("w_p") <= FDR)
+        )["origin"].to_list()
+    )
     _top_four = ", ".join(
         f"{r['origin']} ({r['premium']:+.0%})"
         for r in _above.head(4).iter_rows(named=True)
@@ -256,6 +265,20 @@ def _(FDR, mo, multi_origin_roasters, origin_matters, origins, pl, px, roasters,
     _fig.update_xaxes(tickformat="+.0%")
     _fig.add_vline(x=0, line_dash="dot")
 
+    _table = mo.ui.table(
+        _both.select(
+            "origin",
+            pl.col("premium").round(3).alias("like for like"),
+            pl.col("low").round(3),
+            pl.col("high").round(3),
+            pl.col("p_adjusted").round(4),
+            pl.col("w_premium").round(3).alias("within roaster"),
+            pl.col("w_p").round(4).alias("within p_adjusted"),
+        ).sort("like for like", descending=True),
+        selection=None,
+        page_size=30,
+    )
+
     mo.vstack(
         [
             mo.md(rf"""
@@ -280,23 +303,34 @@ def _(FDR, mo, multi_origin_roasters, origin_matters, origins, pl, px, roasters,
     **The evidence.**
     """),
             _fig,
+            _table,
             mo.md(rf"""
     **What it shows.** {_above.height} named origins carry a premium that
     survives the correction, and {_below.height} carry a discount. The dearest
     are {_top_four or "none"}. The cheapest are {_cheapest or "none"}.
 
     {_named_below} of the {_named.height} named origins sit below the
-    average. That is less odd than it sounds. A few origins are far dearer
-    than the rest, and they pull the plain average up.
+    average. {
+        "That is less odd than it sounds. A few origins are far dearer than "
+        "the rest, and they pull the plain average up."
+        if _named_below > _named.height / 2
+        else ""
+    }
 
-    The within-roaster version agrees in sign for {_agree} of
-    {_both.height} origins. {
+    The within-roaster version agrees in sign for {_agree} of the
+    {_comparable.height} origins it can estimate. {
         "When the same roaster sells two origins, the premium "
         + ("stays" if _agree == _both.height else "mostly stays")
         + ". So the premium isn't just dear roasters choosing dear origins."
         if _agree >= 0.8 * _both.height
         else "Within a roaster the order changes a good deal. Part of the "
         "like-for-like premiums is which roasters sell which origins."
+    } {
+        f"Not every finding survives the within-roaster check, though: "
+        f"{_lost} no longer {'clears' if ',' not in _lost else 'clear'} "
+        "the correction."
+        if _lost
+        else "Every origin finding also clears the correction within roasters."
     }
 
     **So next.** Origin is one feature among several. The other features in
@@ -350,6 +384,18 @@ def _(FDR, metric_premiums, mo, pl, px, table):
     )
     _fig.update_xaxes(tickformat="+.0%")
     _fig.add_vline(x=0, line_dash="dot")
+    _table = mo.ui.table(
+        metrics_shown.select(
+            "label",
+            pl.col("premium").round(3),
+            pl.col("low").round(3),
+            pl.col("high").round(3),
+            pl.col("p_adjusted").round(4),
+            "finding",
+        ).sort("premium", descending=True),
+        selection=None,
+        page_size=20,
+    )
     _rest = ", ".join(
         f"{r['label']} ({r['premium']:+.0%})"
         for r in _found.filter(
@@ -370,11 +416,18 @@ def _(FDR, metric_premiums, mo, pl, px, table):
     pack doubles. The {metrics.height} features are corrected as one family.
     """),
             _fig,
+            _table,
             mo.md(rf"""
     **What it shows.** One more rating point goes with
     **{_rating["premium"]:+.1%}** per 100 g ({_rating["low"]:+.1%} to
     {_rating["high"]:+.1%}). Doubling the pack changes the price per 100 g
-    by {_double["premium"]:+.0%}: bigger bags are cheaper by the gram.
+    by {_double["premium"]:+.0%}: {
+        "bigger bags are cheaper by the gram"
+        if _double["high"] < 0
+        else "bigger bags are dearer by the gram"
+        if _double["low"] > 0
+        else "no clear difference by the gram"
+    }.
     {"The other findings: " + _rest + "." if _rest else "No other feature survives the correction."}
     The features not named here could be zero.
 
@@ -383,12 +436,12 @@ def _(FDR, metric_premiums, mo, pl, px, table):
     """),
         ]
     )
-    return
+    return (metrics,)
 
 
 @app.cell
 def _(keyword_indicators, keyword_premiums, pairs, table):
-    indicators, keywords, keyword_counts = keyword_indicators(table, pairs)
+    indicators, keywords, _counts = keyword_indicators(table, pairs)
     single = keyword_premiums(table, indicators, keywords)
     year_only = keyword_premiums(table, indicators, keywords, controls=())
     return indicators, keywords, single, year_only
@@ -452,7 +505,7 @@ def _(FDR, MIN_KEYWORD_REVIEWS, keywords, load_structure_words, mo, pl, px, sing
             _fig,
             mo.md(rf"""
     **What it shows.** {_significant.height} of {len(keywords)} keywords
-    carry a premium that survives the correction. Before the correction,
+    carry a premium or discount that survives the correction. Before the correction,
     {_raw} have p < 0.05, where chance alone would give about {_chance:.0f}.
     {
         "So there is a little more signal than chance, but no single word "
@@ -462,16 +515,40 @@ def _(FDR, MIN_KEYWORD_REVIEWS, keywords, load_structure_words, mo, pl, px, sing
     } The strongest is *{_best["keyword"]}*, at {_best["premium"]:+.0%}
     (corrected p = {_best["p_adjusted"]:.2f}).
 
-    Why so little? Hold only the year fixed, and {_year_sig} keywords carry
-    a premium that survives the same correction. The words do follow price,
-    but through the things M already holds fixed. A word that marks a
-    Kenyan or a Geisha, or a high score, is priced as the origin, the
-    variety or the score.
+    {
+        f"Why so little? Hold only the year fixed, and {_year_sig} keywords "
+        "carry a premium or discount that survives the same correction. The "
+        "words do follow price, but through the things M already holds "
+        "fixed. A word that marks a Kenyan or a Geisha, or a high score, is "
+        "priced as the origin, the variety or the score."
+        if _year_sig > 2 * max(_significant.height, 1)
+        else f"With only the year held fixed, {_year_sig} keywords survive "
+        "the same correction, so the controls don't explain the words' "
+        "premiums away."
+    }
 
     **So next.** One at a time, each word is tested against the controls,
     but not against the other words. The next section puts them all in at
     once.
     """),
+            mo.accordion(
+                {
+                    f"Every keyword tested ({len(keywords)}), with its count": mo.ui.table(
+                        single.select(
+                            "keyword",
+                            "reviews",
+                            pl.col("premium").round(3),
+                            pl.col("low").round(3),
+                            pl.col("high").round(3),
+                            pl.col("p").round(4),
+                            pl.col("p_adjusted").round(4),
+                            "significant",
+                        ).sort("p"),
+                        selection=None,
+                        page_size=25,
+                    )
+                }
+            ),
         ]
     )
     return
@@ -508,6 +585,9 @@ def _(indicators, joint_keyword_premiums, keywords, mo, pl, single, solid_keywor
         if _n_solid
         else "None is solid. That is no surprise, since none survived the "
         "correction one at a time."
+        if single.filter("significant").height == 0
+        else "None is solid: every keyword that survived one at a time loses "
+        "its sign or its clear interval once the other words are in."
     }
 
     **So next.** One last test, which doesn't depend on p-values at all:
@@ -581,14 +661,22 @@ def _(heldout_r2, indicators, mo, px, table):
 
 
 @app.cell
-def _(FDR, heldout, metric_premiums, mo, origin_premiums, origin_test, pl, single, table):
-    _origins = origin_premiums(table)
-    _, _, _p = origin_test(table)
-    _named = _origins.filter(~pl.col("pooled") & (pl.col("p_adjusted") <= FDR))
-    _top = _origins.filter(~pl.col("pooled")).sort("premium", descending=True).row(
-        0, named=True
+def _(FDR, heldout, metrics, mo, origin_matters, origins, pl, single, wald_p):
+    _p = wald_p
+    _named = (
+        origins.filter(~pl.col("pooled") & (pl.col("p_adjusted") <= FDR))
+        if origin_matters
+        else origins.head(0)
     )
-    _metrics = {r["metric"]: r for r in metric_premiums(table).iter_rows(named=True)}
+    _top = (
+        origins.filter(~pl.col("pooled") & pl.col("premium").is_not_nan())
+        .sort("premium", descending=True)
+        .row(0, named=True)
+    )
+    _metrics = {r["metric"]: r for r in metrics.iter_rows(named=True)}
+
+    def _clear(name: str) -> bool:
+        return bool(_metrics[name]["p_adjusted"] <= FDR)
     _gain = heldout["r2_keywords"].mean() - heldout["r2_base"].mean()
     _n_sig = single.filter("significant").height
 
@@ -597,15 +685,18 @@ def _(FDR, heldout, metric_premiums, mo, origin_premiums, origin_test, pl, singl
 
     **Findings.**
 
-    - **Origin matters.** The test in section 2 gives p
+    - **Origin {"matters" if origin_matters else "can't be told from noise"}.**
+      The test in section 2 gives p
       {"< 0.001" if _p < 0.001 else f"= {_p:.3f}"}. {_named.height} named
       origins carry a premium or discount that survives the correction.
       The dearest is {_top["origin"]}, at {_top["premium"]:+.0%} over the
-      average origin.
-    - **Rating is priced.** Each rating point is worth
-      {_metrics["rating"]["premium"]:+.1%} per 100 g, like for like.
-    - **Pack size is priced.** Doubling the pack changes the price per
-      100 g by {_metrics["doubling pack size"]["premium"]:+.0%}.
+      average origin{"" if origin_matters else ", described rather than claimed"}.
+    - **Rating is {"priced" if _clear("rating") else "not clearly priced"}.**
+      Each rating point is worth {_metrics["rating"]["premium"]:+.1%} per
+      100 g, like for like.
+    - **Pack size is {"priced" if _clear("doubling pack size") else "not clearly priced"}.**
+      Doubling the pack changes the price per 100 g by
+      {_metrics["doubling pack size"]["premium"]:+.0%}.
     - **The tasting words add {"little" if _n_sig < 5 and _gain <= 0.01 else "something"}.**
       {_n_sig} keywords survive the correction. Adding them all changes
       held-out R² by {_gain * 100:+.1f} percentage points. {
