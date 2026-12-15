@@ -85,6 +85,7 @@ def _design(
     extra_names: Sequence[str] = (),
     *,
     roaster_effects: bool = False,
+    controls: Sequence[str] = ALL_CONTROLS,
 ) -> tuple[np.ndarray, list[str]]:
     """The base model's design matrix and column names, intercept first.
 
@@ -100,10 +101,10 @@ def _design(
     names = ["const"]
     columns += [(table["year"] == year).cast(pl.Float64).to_numpy() for year in years]
     names += [f"year={year}" for year in years]
-    controls = [
-        c for c in ALL_CONTROLS if not (roaster_effects and c == "roaster_country")
+    kept_controls = [
+        c for c in controls if not (roaster_effects and c == "roaster_country")
     ]
-    control_matrix, control_names = design_matrix(table, controls)
+    control_matrix, control_names = design_matrix(table, kept_controls)
     columns += list(control_matrix.T)
     names += control_names
     if roaster_effects:
@@ -143,13 +144,16 @@ def fit_base(
     extra_names: Sequence[str] = (),
     *,
     roaster_effects: bool = False,
+    controls: Sequence[str] = ALL_CONTROLS,
 ) -> Fit:
     """The base model M, optionally with roaster dummies and extra columns.
 
     OLS on :func:`_design`'s columns, with standard errors clustered by
     roaster. Dropped columns are absent from ``names``.
     """
-    design, names = _design(table, extra, extra_names, roaster_effects=roaster_effects)
+    design, names = _design(
+        table, extra, extra_names, roaster_effects=roaster_effects, controls=controls
+    )
     fit = sm.OLS(table["log_price"].to_numpy(), design).fit(
         cov_type="cluster", cov_kwds={"groups": _clusters(table)}
     )
@@ -309,9 +313,16 @@ def keyword_indicators(
 
 
 def keyword_premiums(
-    table: pl.DataFrame, indicators: np.ndarray, keywords: Sequence[str]
+    table: pl.DataFrame,
+    indicators: np.ndarray,
+    keywords: Sequence[str],
+    *,
+    controls: Sequence[str] = ALL_CONTROLS,
 ) -> pl.DataFrame:
     """Each keyword's premium on top of the base model, one keyword at a time.
+
+    ``controls`` defaults to all of them; ``()`` leaves only the year dummies,
+    to show how much of a word's price signal the controls carry.
 
     p-values are corrected with Benjamini–Hochberg across the keywords; a
     keyword is ``significant`` when its adjusted p is at most 0.05.
@@ -321,7 +332,7 @@ def keyword_premiums(
     """
     rows = []
     for j, word in enumerate(keywords):
-        fit = fit_base(table, indicators[:, [j]], [word])
+        fit = fit_base(table, indicators[:, [j]], [word], controls=controls)
         rows.append(
             {
                 "keyword": word,

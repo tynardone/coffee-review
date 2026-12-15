@@ -315,3 +315,29 @@ def test_heldout_folds_keep_roasters_apart() -> None:
 
     assert set(folds.tolist()) == {0, 1, 2, 3, 4}
     assert (per_roaster["fold"] == 1).all()
+
+
+def test_keyword_that_only_marks_an_origin_has_a_premium_only_without_controls() -> (
+    None
+):
+    table = planted()
+    rng = np.random.default_rng(2)
+    kenya = (table["origin"] == "Kenya").to_numpy()
+    floral = np.where(
+        kenya, rng.random(table.height) < 0.9, rng.random(table.height) < 0.1
+    )
+    slugs = table["slug"].to_list()
+    pairs = pl.DataFrame(
+        {
+            "slug": [s for s, f in zip(slugs, floral, strict=True) if f],
+            "keyword": "floral",
+        }
+    )
+    x, words, _ = keyword_indicators(table, pairs)
+
+    alone = keyword_premiums(table, x, words, controls=()).row(0, named=True)
+    controlled = keyword_premiums(table, x, words).row(0, named=True)
+
+    assert alone["significant"]
+    assert alone["premium"] > 0.1
+    assert not controlled["significant"]
