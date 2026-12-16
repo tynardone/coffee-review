@@ -1,8 +1,8 @@
 # Why did coffee prices rise? The price-over-time analysis
 
 A walkthrough of the M9b analysis: what it asks, how it's built, and how to
-open it. The findings themselves live in the notebook, where every number is
-computed from the gold tables.
+open it. Every number is computed in the notebook from the gold tables; what
+they add up to is written up in [the findings](../findings/price-over-time.md).
 
 ## The short version
 

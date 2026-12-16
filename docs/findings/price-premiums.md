@@ -36,7 +36,7 @@ The median real price per 100 g rose 44% from 2010 to 2026. With all of
 M's features held fixed, the 2026 index is −9% (−17.4% to +0.1%). The
 rise comes from which coffees were reviewed, not from the same coffee
 costing more. This agrees with
-[the price notebook](../explainers/price-over-time.md).
+[the price-over-time findings](price-over-time.md).
 
 ### 2. Origin matters, and four origins are far dearer
 

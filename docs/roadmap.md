@@ -264,8 +264,8 @@ Designed when reached, each from the keywords and the gold tables.
   - [x] Why did prices rise? A narrative notebook,
     `notebooks/price_over_time.py`, with the tested pieces in
     `src/coffee_review/analysis/` (see
-    [the explainer](explainers/price-over-time.md)). Findings get written up
-    once read.
+    [the explainer](explainers/price-over-time.md)). Findings written up:
+    [why prices rose](findings/price-over-time.md).
 - **M9c.** Cluster the coffees by keywords and possibly other metrics; try
   text embeddings alongside, to compare.
   - [x] Flavour families from tasting-note keywords: a narrative notebook,
