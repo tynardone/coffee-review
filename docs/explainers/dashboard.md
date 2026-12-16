@@ -33,6 +33,16 @@ Two files in `dashboard/`:
   - Headings make the layout: `# Keywords` is a page in the top bar,
     `## Row` is a row of cards, and `## Row {.tabset}` shows that row's cards
     as tabs. A cell's `#| title:` line is its card's title.
+  - The **Findings** page is different too: it shows model results, not
+    query results. Its cells call one function,
+    [`coffee_review.analysis.findings.price_findings`](../../src/coffee_review/analysis/findings.py),
+    which refits the price models from gold on every render (about a
+    second) and returns the frames and the computed takeaway sentences. The
+    page imports the analysis code directly, because the `dashboard`
+    package may not (import-linter's layers). Each chart is built inside a
+    small function, because the Jupyter kernel displays every top-level
+    expression and assignment in a cell, which would draw a chart several
+    times.
   - The **Find a coffee** page is different: its filtering runs in the
     reader's browser. A Python cell passes the finder's rows (names, scores
     and prices, never review text) to the page the way Quarto's `ojs_define`
@@ -97,6 +107,13 @@ CI (`.github/workflows/ci.yml`) builds a small synthetic gold database
 (`scripts/build_fixture_gold.py`) and renders the dashboard from it, so a
 change that breaks the page fails CI. CI never publishes: the real data
 isn't in the repository, and publishing is a person's decision.
+
+The synthetic data has only a handful of priced reviews, too few to fit the
+price models. With fewer than 500 priced reviews, or none from 2010,
+`price_findings` returns nothing, and every Findings card shows "Not enough
+priced reviews to fit the models." So CI checks that the page builds, and
+the tests in `tests/analysis/test_findings.py` check the findings
+themselves.
 
 ## When something goes wrong
 

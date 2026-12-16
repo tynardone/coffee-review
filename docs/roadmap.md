@@ -253,6 +253,11 @@ All from the gold tables as they are; no pipeline change.
   finder's rows are 3.0 MB of it (0.3 MB compressed).
 - [x] Published on GitHub Pages (2026-12-13):
   <https://tynardone.github.io/coffee-review/#find-a-coffee>
+- [x] A Findings page (2026-12-16): the price analysis results, refitted at
+  every render by `coffee_review.analysis.findings`: four computed
+  takeaways, the price index raw against like for like, origin premiums raw
+  against like for like, what sets the price, and links to the write-ups.
+  The Prices page's median chart points to it. Not yet published.
 
 **Done when:** every addition is on the live site with the tests passing.
 
