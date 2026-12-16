@@ -297,6 +297,31 @@ Designed when reached, each from the keywords and the gold tables.
     premium holds (+50% to +60%); Hawaii's falls to +53% within roasters;
     pack size is a curve; the tasting words add nothing even by ridge.
     Added to both price findings pages.
+- **M9e.** Analyses suggested by the robustness review (2026-12-16).
+  - [ ] Did ratings inflate, or did coffee improve? Compare the same
+    roasters' ratings over time, and repeat reviews of the same farm or
+    lot. If ratings rose within the same coffees, reviewers grew more
+    generous, and the like-for-like price index shouldn't hold rating
+    fixed (it moves the 2026 index from 91 to 98).
+  - [ ] A value map: who sells above or below their quality? Each
+    roaster's typical leftover price after the model, given rating, finds
+    consistently cheap or dear roasters. Quantile regression gives a "best
+    value at each score" line, which would suit the dashboard.
+  - [ ] How much of a coffee's price is the roaster? A mixed model splits
+    price variation into roaster, origin and coffee levels: does "who
+    roasted it" matter more than "where it's from"?
+  - [ ] The Geisha premium over time. As Geisha spread to more origins and
+    roasters, did its premium shrink? A Geisha × year interaction tests
+    this; the same test for anaerobic and experimental processes asks
+    whether a novelty premium fades.
+  - [ ] Do specialty prices follow the commodity market? The 2021–22 jump
+    in the commodity coffee price is a natural test of how strongly
+    reviewed coffees respond. Needs commodity price data from an outside
+    source: ask before fetching it.
+  - [ ] When tasting words caught on. Trace when words like "cocoa nib"
+    and "juicy" appear, and whether they spread gradually or jump at a
+    point in time. Bears on whether the writing changed or the coffees
+    did.
 
 Designed when reached.
 
