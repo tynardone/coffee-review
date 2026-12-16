@@ -62,6 +62,11 @@ not countries.
 - **Within-roaster check:** the same premiums with a dummy for each
   roaster. Only roasters that sell more than one origin can tell origins
   apart that way.
+- **What's behind each premium:** the same premiums refitted with the
+  controls added one group at a time (rating, then pack size, then roaster
+  country and roast, then variety and process). How far a premium moves at
+  each step shows which features explain it. The origin with the largest
+  drop at the variety step is also refitted without its Geishas.
 
 **Correcting for many tests.** About 26 origins, 18 features and 319
 keywords are tested. At p < 0.05, about one test in twenty looks real by

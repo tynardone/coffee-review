@@ -333,6 +333,213 @@ def _(FDR, mo, multi_origin_roasters, origin_matters, origins, pl, px, roasters,
         else "Every origin finding also clears the correction within roasters."
     }
 
+    **So next.** Each premium is measured with everything else held fixed.
+    The next section asks how much of each origin's raw premium the other
+    features explain, and which ones.
+    """),
+        ]
+    )
+    return
+
+
+@app.cell
+def _(FDR, mo, origin_premiums, origins, pl, px, table):
+    _steps = {
+        "year only": ("origin",),
+        "+ rating": ("origin", "rating"),
+        "+ pack size": ("origin", "rating", "pack"),
+        "+ roaster country, roast": (
+            "origin",
+            "rating",
+            "pack",
+            "roaster_country",
+            "roast",
+        ),
+        "+ variety, process": (
+            "origin",
+            "rating",
+            "pack",
+            "roaster_country",
+            "roast",
+            "variety_process",
+        ),
+    }
+    _labels = list(_steps)
+    steps = pl.concat(
+        [
+            origin_premiums(table, controls=_controls)
+            .select("origin", "premium")
+            .with_columns(step=pl.lit(_label))
+            for _label, _controls in _steps.items()
+        ]
+    )
+    _wide = steps.pivot(on="step", index="origin", values="premium")
+
+    _dear = (
+        origins.filter(
+            ~pl.col("pooled") & (pl.col("p_adjusted") <= FDR) & (pl.col("premium") > 0.25)
+        )
+        .sort("premium", descending=True)["origin"]
+        .to_list()
+    )
+    _big = (
+        table.group_by("origin").len().sort("len", descending=True)["origin"].head(4)
+    )
+    _shown = _dear + [o for o in _big.to_list() if o not in _dear and o not in ("Blend or unknown", "Other")]
+
+    _grams = table.group_by("origin").agg(
+        pl.col("log_grams").exp().median().alias("grams"),
+        pl.col("geisha").mean().alias("geisha_share"),
+        pl.len().alias("reviews"),
+    )
+    _overall_grams = table["log_grams"].exp().median()
+    _info = _wide.join(_grams, on="origin")
+    _row = {r["origin"]: r for r in _info.iter_rows(named=True)}
+
+    _pack_lines = "; ".join(
+        f"{o} from {_row[o]['+ rating']:+.0%} to {_row[o]['+ pack size']:+.0%}"
+        f" (median pack {_row[o]['grams']:.0f} g)"
+        for o in _dear
+    )
+    def _biggest_step(o: str) -> str:
+        _values = [_row[o][_label] for _label in _labels]
+        _changes = [abs(b - a) for a, b in zip(_values, _values[1:], strict=False)]
+        return _labels[1 + _changes.index(max(_changes))]
+
+    _pack_biggest = [o for o in _dear if _biggest_step(o) == "+ pack size"]
+    _variety_drop = (
+        _info.filter(pl.col("origin").is_in(_dear))
+        .with_columns(
+            drop=pl.col("+ roaster country, roast") - pl.col("+ variety, process")
+        )
+        .sort("drop", descending=True)
+    )
+    _top_drop = _variety_drop.row(0, named=True) if _variety_drop.height else None
+    _others_moved = (
+        _variety_drop.filter(pl.col("drop").abs() > 0.15).height - 1
+        if _top_drop
+        else 0
+    )
+
+    _non_geisha = None
+    if _top_drop and _top_drop["drop"] > 0.15:
+        _ng = origin_premiums(table.filter(pl.col("geisha") == 0)).filter(
+            pl.col("origin") == _top_drop["origin"]
+        )
+        if _ng.height:
+            _non_geisha = _ng.row(0, named=True)
+
+    _same_country = (
+        table.filter(pl.col("origin").is_in(_dear))
+        .group_by("origin")
+        .agg((pl.col("roaster_country") == pl.col("origin")).mean().alias("share"))
+        .filter(pl.col("share") > 0.8)
+    )
+
+    _fig = px.line(
+        steps.filter(pl.col("origin").is_in(_shown)).to_pandas(),
+        x="step",
+        y="premium",
+        color="origin",
+        markers=True,
+        category_orders={"step": _labels},
+        labels={"premium": "premium over the average origin", "step": "controls"},
+        height=440,
+    )
+    _fig.update_yaxes(tickformat="+.0%")
+    _fig.add_hline(y=0, line_dash="dot")
+    _table = mo.ui.table(
+        _info.select(
+            "origin",
+            "reviews",
+            *(pl.col(_label).round(3) for _label in _labels),
+            pl.col("grams").round(0).alias("median grams"),
+            pl.col("geisha_share").round(2).alias("Geisha share"),
+        ).sort("+ variety, process", descending=True),
+        selection=None,
+        page_size=30,
+    )
+
+    if _top_drop and _top_drop["drop"] > 0.15:
+        _variety_text = (
+            f"Variety and process matter most for {_top_drop['origin']}: its "
+            f"premium falls from {_top_drop['+ roaster country, roast']:+.0%} to "
+            f"{_top_drop['+ variety, process']:+.0%}, and "
+            f"{_top_drop['geisha_share']:.0%} of its reviews are Geishas. "
+            + (
+                "For the other dear origins the step barely moves the premium."
+                if _others_moved <= 0
+                else f"{_others_moved} other dear origin(s) also move by more "
+                "than 15 points."
+            )
+        )
+    else:
+        _variety_text = (
+            "Adding variety and process barely moves any dear origin's "
+            "premium: their prices don't come from Geishas or experimental "
+            "processing."
+        )
+    if _non_geisha:
+        _excludes = _non_geisha["low"] > 0 or _non_geisha["high"] < 0
+        _variety_text += (
+            f" Even with the Geisha flag held fixed, {_top_drop['origin']} stays "
+            f"{_top_drop['+ variety, process']:+.0%}, which means its Geishas "
+            f"cost more than Geishas from elsewhere. Leave the Geishas out "
+            f"altogether, and its {_non_geisha['reviews']} other coffees are "
+            f"{_non_geisha['premium']:+.0%} ({_non_geisha['low']:+.0%} to "
+            f"{_non_geisha['high']:+.0%}): "
+            + (
+                "still clearly dearer than average."
+                if _excludes and _non_geisha["premium"] > 0
+                else "not clearly different from average. Its premium is "
+                "really a premium for its Geishas."
+            )
+        )
+    _confounded = ", ".join(_same_country["origin"].to_list())
+
+    mo.vstack(
+        [
+            mo.md(r"""
+    ## 4. What's behind the origin premiums?
+
+    **Why we're looking.** An origin's raw price gap mixes the origin with
+    everything that comes with it: the scores it gets, the bag sizes it is
+    sold in, the roasters who sell it, and the varieties and processes it is
+    grown with. Adding the controls one group at a time shows which of them
+    explain each premium.
+
+    **The method.** The same origin premiums as section 3, refitted five
+    times with more controls each time. Year is always held fixed. The last
+    step is the full model M, so its numbers are section 3's.
+    """),
+            _fig,
+            _table,
+            mo.md(rf"""
+    **What it shows.** {
+        (
+            "Pack size is the biggest single step for every dear origin. "
+            if len(_pack_biggest) == len(_dear)
+            else f"Pack size is the biggest single step for "
+            f"{len(_pack_biggest)} of the {len(_dear)} dear origins. "
+        )
+        + "Adding it moves each premium like this: "
+        + _pack_lines
+        + f". The median pack overall is {_overall_grams:.0f} g, and small "
+        "bags cost more per gram."
+        if _dear
+        else "No origin carries a large premium, so there is little to "
+        "explain."
+    }
+
+    {_variety_text}
+
+    {
+        f"Almost all coffees from {_confounded} are roasted there too, so for "
+        "them origin and roaster country can't be told apart."
+        if _confounded
+        else ""
+    }
+
     **So next.** Origin is one feature among several. The other features in
     M have prices too.
     """),
@@ -406,7 +613,7 @@ def _(FDR, metric_premiums, mo, pl, px, table):
     mo.vstack(
         [
             mo.md(rf"""
-    ## 4. What the other features are worth
+    ## 5. What the other features are worth
 
     **Why we're looking.** M already holds a price for each feature. Read
     together, they say what a buyer pays for.
@@ -483,7 +690,7 @@ def _(FDR, MIN_KEYWORD_REVIEWS, keywords, load_structure_words, mo, pl, px, sing
     mo.vstack(
         [
             mo.md(rf"""
-    ## 5. Tasting-note words, one at a time
+    ## 6. Tasting-note words, one at a time
 
     **Why we're looking.** The reviewer's words describe the cup. If some
     words go with a higher price even after the rating, the words know
@@ -567,7 +774,7 @@ def _(indicators, joint_keyword_premiums, keywords, mo, pl, single, solid_keywor
     )
 
     mo.md(rf"""
-    ## 6. All the words at once
+    ## 7. All the words at once
 
     **Why we're looking.** Words come in groups (*cocoa* with *chocolate*,
     *jasmine* with *floral*). One at a time, a word can take credit for its
@@ -636,7 +843,7 @@ def _(heldout_r2, indicators, mo, px, table):
     mo.vstack(
         [
             mo.md(r"""
-    ## 7. Do the words help predict price?
+    ## 8. Do the words help predict price?
 
     **Why we're looking.** p-values can mislead in both directions. A
     plainer test: fit the model on some roasters, then predict prices for
@@ -681,7 +888,7 @@ def _(FDR, heldout, metrics, mo, origin_matters, origins, pl, single, wald_p):
     _n_sig = single.filter("significant").height
 
     mo.md(rf"""
-    ## 8. What we learned, and what's still open
+    ## 9. What we learned, and what's still open
 
     **Findings.**
 

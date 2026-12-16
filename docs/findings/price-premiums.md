@@ -20,7 +20,10 @@ roaster-clustered errors.
 **Price follows what can be measured: origin, variety, process, pack size
 and rating. The tasting words add nothing on top.** Four origins (Hawaii,
 Taiwan, Yemen, Panama) and the Geisha variety carry premiums of +50% or
-more. Each rating point is worth about +5%. Once those are held fixed, no
+more; Panama's is really a premium for its Geishas. Raw price gaps
+between origins are about twice the like-for-like ones, mostly because the
+dear origins come in small bags. Each rating point is worth about +5%.
+Once those are held fixed, no
 tasting-note keyword carries a premium that survives the correction.
 Adding all the keywords makes price predictions for unseen roasters worse,
 not better.
@@ -71,7 +74,41 @@ One finding doesn't survive it: Ecuador falls from +17% to +9%, and no
 longer clears the correction. Its premium may be more about which roasters
 sell it than about the coffee.
 
-### 3. What the measurable features are worth
+### 3. What's behind the origin premiums
+
+Refit the origin premiums with the controls added one group at a time, and
+the raw gaps shrink a lot. Against the average origin:
+
+| Origin | Year only | + rating | + pack size | + roaster country, roast | + variety, process |
+|---|---|---|---|---|---|
+| Panama | +197% | +164% | +97% | +93% | +53% |
+| Taiwan | +171% | +170% | +77% | +91% | +80% |
+| Hawaii | +158% | +146% | +94% | +84% | +87% |
+| Yemen | +109% | +96% | +52% | +45% | +59% |
+| Colombia | +6% | +5% | +5% | +2% | −3% |
+| Kenya | −12% | −18% | −13% | −11% | −10% |
+| Ethiopia | −16% | −19% | −16% | −15% | −12% |
+
+- **Pack size is the biggest confounder.** The dear origins are sold in
+  small bags (median 115 g for Taiwan and 227 g for Hawaii, Panama and
+  Yemen, against 340 g overall), and small bags cost more per gram.
+  Holding pack size fixed roughly halves each dear origin's raw premium.
+- **Variety and process matter for Panama only.** 73% of Panama's reviews
+  are Geishas, and its premium falls from +93% to +53% when variety and
+  process are held fixed. The other origins barely move at that step.
+- **Panama's premium is really a premium for its Geishas.** Panama stays
+  +53% even with the Geisha flag held fixed, so Panamanian Geishas cost
+  more than Geishas from elsewhere (Panama has a third of the 629 Geisha
+  reviews). Leave Geishas out, and its 79 other coffees are +11% (−9% to
+  +36%), not clearly different from average.
+- **Hawaii, Taiwan and Yemen are dear in their own right.** Their premiums
+  don't come from variety or process. For Taiwan, 93% of the coffees are
+  also roasted in Taiwan, so origin and roaster country can't be told
+  apart.
+- **The cheaper origins hardly move.** Kenya, Ethiopia and Central America
+  stay 10–15% below average whatever is held fixed.
+
+### 4. What the measurable features are worth
 
 | Feature | Premium | 95% interval |
 |---|---|---|
@@ -88,7 +125,7 @@ washed and honey process, roast level and roaster country do not. A
 Taiwanese roaster's coffee is not dearer once its origins, varieties and
 pack sizes are held fixed (−14%, −27% to +1%).
 
-### 4. No tasting-note word carries a premium of its own
+### 5. No tasting-note word carries a premium of its own
 
 Of the 319 keywords tested (each in 50 or more priced reviews), none
 survives the correction. Before the correction, 29 reach p < 0.05, where
@@ -106,7 +143,7 @@ All at once, 27 of the 319 keywords have an interval that excludes zero,
 where chance would give about 16. None is *solid* (significant one at a
 time and in the joint model).
 
-### 5. The words make predictions worse
+### 6. The words make predictions worse
 
 Held out by roaster, M explains 58% of the variation in price. With all
 319 keywords it explains 55%, worse in each of the five folds. The extra
@@ -122,6 +159,12 @@ columns fit the training roasters' quirks, and the quirks don't carry over.
   ([flavour findings](flavour-families.md)), but the family's words carry no
   premium of their own. Its price comes from the origins, varieties and
   scores it goes with.
+- **Quote Panama's premium as a Geisha premium.** Without its Geishas,
+  Panama is an ordinary origin. Hawaii, Taiwan and Yemen are the origins
+  that are dear on their own.
+- **Compare origins at the same pack size.** Raw price gaps between
+  origins are about twice the like-for-like ones, mostly because of bag
+  size.
 - **Origin premiums can be quoted with their intervals.** The large ones
   hold up within roasters; Ecuador's doesn't.
 
