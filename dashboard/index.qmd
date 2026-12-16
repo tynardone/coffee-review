@@ -127,6 +127,167 @@ Markdown(
 )
 ```
 
+# Findings
+
+```{python}
+#| include: false
+# The analysis results, refitted from gold at every render
+# (coffee_review.analysis.findings). None when the data is too thin to fit
+# the models, as with CI's synthetic gold.
+import plotly.graph_objects as go
+
+from coffee_review.analysis.findings import price_findings
+
+findings = price_findings(con)
+THIN = "Not enough priced reviews to fit the models."
+FINDINGS_URL = "https://github.com/tynardone/coffee-review/blob/main/docs/findings"
+```
+
+## Row
+
+```{python}
+#| title: The short version
+Markdown(
+    THIN
+    if findings is None
+    else "\n".join(f"- {line}" for line in findings.takeaways)
+    + "\n\n*Like for like* means holding fixed the year, origin, roaster"
+    " country, pack size, variety, process, roast and rating. Ranges are 95%"
+    " intervals; premiums count only if they survive a correction for testing"
+    " many at once."
+)
+```
+
+## Row
+
+```{python}
+#| title: Did prices rise? Raw median against like for like (2010 = 100)
+def index_chart(index: pl.DataFrame):  # noqa: ANN201 (plotly figures are untyped)
+    years = index["year"].to_list()
+    figure = go.Figure(
+        [
+            go.Scatter(
+                x=years + years[::-1],
+                y=index["high"].to_list() + index["low"].to_list()[::-1],
+                fill="toself",
+                fillcolor="rgba(99, 110, 250, 0.15)",
+                line={"width": 0},
+                hoverinfo="skip",
+                name="95% interval",
+            ),
+            go.Scatter(
+                x=years,
+                y=index["like_for_like"],
+                mode="lines+markers",
+                name="Like for like",
+                line={"color": "rgb(99, 110, 250)"},
+            ),
+            go.Scatter(
+                x=years,
+                y=index["raw"],
+                mode="lines+markers",
+                name="Raw median",
+                line={"color": "rgb(239, 85, 59)"},
+            ),
+        ]
+    )
+    figure.add_hline(y=100, line_dash="dot")
+    figure.update_layout(xaxis_title="Year", yaxis_title="Index (2010 = 100)")
+    return style(figure)
+
+
+Markdown(THIN) if findings is None else index_chart(findings.index)
+```
+
+```{python}
+#| title: Which origins are dear? Premium over the average origin
+def origins_chart(origins: pl.DataFrame):  # noqa: ANN201
+    shown = (
+        origins.filter(pl.col("like_for_like").is_not_nan())
+        .with_columns(
+            label=pl.when(pl.col("pooled"))
+            .then(pl.col("origin") + " (pool)")
+            .otherwise(pl.col("origin"))
+        )
+        .sort("like_for_like")
+    )
+    figure = go.Figure(
+        [
+            go.Scatter(
+                x=shown["raw"],
+                y=shown["label"],
+                mode="markers",
+                name="Raw (year only)",
+                marker={"color": "rgb(239, 85, 59)", "symbol": "circle-open"},
+            ),
+            go.Scatter(
+                x=shown["like_for_like"],
+                y=shown["label"],
+                mode="markers",
+                name="Like for like",
+                marker={"color": "rgb(99, 110, 250)"},
+                error_x={
+                    "type": "data",
+                    "symmetric": False,
+                    "array": (shown["high"] - shown["like_for_like"]).to_list(),
+                    "arrayminus": (shown["like_for_like"] - shown["low"]).to_list(),
+                },
+            ),
+        ]
+    )
+    figure.add_vline(x=0, line_dash="dot")
+    figure.update_layout(height=640, xaxis_tickformat="+.0%")
+    return style(figure)
+
+
+Markdown(THIN) if findings is None else origins_chart(findings.origins)
+```
+
+## Row
+
+```{python}
+#| title: What sets the price, like for like
+def features_chart(features: pl.DataFrame):  # noqa: ANN201
+    shown = features.sort("premium")
+    figure = go.Figure(
+        go.Scatter(
+            x=shown["premium"],
+            y=shown["feature"],
+            mode="markers",
+            marker={"color": "rgb(99, 110, 250)"},
+            error_x={
+                "type": "data",
+                "symmetric": False,
+                "array": (shown["high"] - shown["premium"]).to_list(),
+                "arrayminus": (shown["premium"] - shown["low"]).to_list(),
+            },
+            showlegend=False,
+        )
+    )
+    figure.add_vline(x=0, line_dash="dot")
+    figure.update_layout(
+        xaxis_tickformat="+.0%",
+        xaxis_title="Premium (pack size: per doubling)",
+    )
+    return style(figure)
+
+
+Markdown(THIN) if findings is None else features_chart(findings.features)
+```
+
+```{python}
+#| title: Read more
+Markdown(
+    "The full write-ups, with methods and limits:\n\n"
+    f"- [Why coffee prices rose]({FINDINGS_URL}/price-over-time.md)\n"
+    f"- [What carries a price premium]({FINDINGS_URL}/price-premiums.md):"
+    " origins, features, and why the tasting words add nothing on top\n"
+    f"- [Flavour families in tasting notes]({FINDINGS_URL}/flavour-families.md)\n\n"
+    "These are associations in one reviewer's selection of coffees, not"
+    " causes, and not the whole market."
+)
+```
+
 # Find a coffee
 
 ## {.sidebar}
@@ -479,7 +640,7 @@ Markdown(
 ## Row
 
 ```{python}
-#| title: Median price per 100 g by year
+#| title: Median price per 100 g by year (raw; for like for like, see Findings)
 by_year = q.median_price_by_year(con)
 style(
     px.line(
