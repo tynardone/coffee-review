@@ -257,7 +257,8 @@ All from the gold tables as they are; no pipeline change.
   every render by `coffee_review.analysis.findings`: four computed
   takeaways, the price index raw against like for like, origin premiums raw
   against like for like, what sets the price, and links to the write-ups.
-  The Prices page's median chart points to it. Not yet published.
+  The Prices page's median chart points to it. Published 2026-12-16:
+  <https://tynardone.github.io/coffee-review/#findings>
 
 **Done when:** every addition is on the live site with the tests passing.
 
