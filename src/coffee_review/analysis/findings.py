@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
 import polars as pl
 
 from coffee_review.analysis.price_stats import (
@@ -83,17 +84,22 @@ def findings_from_table(table: pl.DataFrame) -> PriceFindings | None:
     """The findings from a ``model_table``, or None when it's too thin."""
     if table.height < MIN_PRICED or FIRST_YEAR not in set(table["year"].to_list()):
         return None
-    index = _index(table)
-    full = origin_premiums(table)
-    origins = _origins(table, full)
-    metrics = metric_premiums(table)
-    features = _features(metrics)
-    takeaways = [
-        _rise(index),
-        _dearest(origins),
-        _pack(table, origins),
-        _features_sentence(metrics),
-    ]
+    try:
+        index = _index(table)
+        full = origin_premiums(table)
+        origins = _origins(table, full)
+        metrics = metric_premiums(table)
+        features = _features(metrics)
+        takeaways = [
+            _rise(index),
+            _dearest(origins),
+            _pack(table, origins),
+            _features_sentence(metrics),
+        ]
+    except ValueError, np.linalg.LinAlgError:
+        # A model that can't be fitted must not stop the site building: the
+        # page shows its thin-data note instead.
+        return None
     return PriceFindings(index, origins, features, takeaways)
 
 
@@ -171,17 +177,20 @@ def _rise(index: pl.DataFrame) -> str:
     )
     reading = interval_reading(last["low"], last["high"])
     if reading == "above":
-        return (
-            f"{opening} Like for like, coffee got dearer too: {like:+.0%} ({interval})."
-        )
+        return f"{opening} Like for like, coffee got dearer: {like:+.0%} ({interval})."
+    mix = (
+        " The rise in the median is in which coffees were reviewed."
+        if raw > 0 and last["raw"] > last["high"]
+        else ""
+    )
     if reading == "below":
         return (
             f"{opening} Like for like, coffee got cheaper: {like:+.0%} "
-            f"({interval}), so the mix of coffees reviewed did all the rising."
+            f"({interval}).{mix}"
         )
     return (
         f"{opening} Like for like, there's no clear change: {like:+.0%} "
-        f"({interval}). The rise is in which coffees were reviewed."
+        f"({interval}).{mix}"
     )
 
 
@@ -199,12 +208,14 @@ def _dearest(origins: pl.DataFrame) -> str:
             "No origin's price differs clearly from the average origin once "
             "everything else is held fixed."
         )
-    top = named.row(0, named=True)
-    return (
+    opening = (
         f"Origin matters: {found.height} of {named.height} named origins differ "
-        f"clearly from the average origin, like for like. The dearest is "
-        f"{top['origin']}, at {top['like_for_like']:+.0%}."
+        f"clearly from the average origin, like for like."
     )
+    top = found.sort("like_for_like", descending=True).row(0, named=True)
+    if top["like_for_like"] <= 0:
+        return f"{opening} Every one of them is cheaper than average."
+    return f"{opening} The dearest is {top['origin']}, at {top['like_for_like']:+.0%}."
 
 
 def _pack(table: pl.DataFrame, origins: pl.DataFrame) -> str:
@@ -227,17 +238,23 @@ def _pack(table: pl.DataFrame, origins: pl.DataFrame) -> str:
 
     before = mean_premium(("origin", "rating"))
     after = mean_premium(("origin", "rating", "pack"))
-    names = dear[0] if len(dear) == 1 else ", ".join(dear[:-1]) + " and " + dear[-1]
-    change = (
-        "Small bags cost more per gram, and these origins are sold in them: "
-        "holding pack size fixed shrinks their premiums a lot"
-        if after < 0.75 * before
-        else "Holding pack size fixed barely changes their premiums"
-    )
+    one = len(dear) == 1
+    names = dear[0] if one else ", ".join(dear[:-1]) + " and " + dear[-1]
+    its = "its premium" if one else "their premiums"
+    if after < 0.75 * before:
+        change = (
+            f"Small bags cost more per gram, and "
+            f"{'this origin is' if one else 'these origins are'} sold in them: "
+            f"holding pack size fixed shrinks {its} a lot"
+        )
+    elif after > 1.25 * before:
+        change = f"Holding pack size fixed raises {its}"
+    else:
+        change = f"Holding pack size fixed barely changes {its}"
+    average = "" if one else " on average"
     return (
-        f"The {'dearest origin is' if len(dear) == 1 else 'dearest origins are'} "
-        f"{names}. {change}, from {before:+.0%} to "
-        f"{after:+.0%} on average."
+        f"The {'dearest origin is' if one else 'dearest origins are'} {names}. "
+        f"{change}, from {before:+.0%} to {after:+.0%}{average}."
     )
 
 

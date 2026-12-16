@@ -11,6 +11,7 @@ import pytest
 from coffee_review.analysis.findings import (
     MIN_PRICED,
     PriceFindings,
+    _dearest,
     findings_from_table,
     price_findings,
 )
@@ -139,3 +140,86 @@ def test_price_findings_on_fixture_gold_is_none(tmp_path: Path) -> None:
         assert price_findings(con) is None
     finally:
         con.close()
+
+
+def test_rise_takeaway_never_claims_a_rise_that_did_not_happen() -> None:
+    falling = findings(table(year_shift={2011: -0.1, 2012: -0.3, 2013: -0.5}))
+    sentence = falling.takeaways[0]
+
+    assert "changed by -" in sentence
+    assert "rise" not in sentence and "rising" not in sentence
+
+
+def test_pack_takeaway_says_when_a_premium_grows() -> None:
+    # Kenya is dear and sold in big bags: holding pack size fixed raises it.
+    frame = table(
+        origin_effects={
+            "Kenya": 0.6,
+            "Colombia": 0.0,
+            "Ethiopia": 0.0,
+            "Brazil": 0.0,
+            "Other": 0.0,
+            "Blend or unknown": 0.0,
+        }
+    )
+    kenya = frame["origin"] == "Kenya"
+    frame = frame.with_columns(
+        log_grams=pl.when(kenya).then(np.log(1000.0)).otherwise(pl.col("log_grams")),
+        log_price=pl.col("log_price")
+        + pl.when(kenya)
+        .then(-0.3 * (np.log(1000.0) - pl.col("log_grams")))
+        .otherwise(0.0),
+    )
+    sentence = findings(frame).takeaways[2]
+
+    assert "The dearest origin is Kenya." in sentence
+    assert "barely" not in sentence
+    assert "raises its premium" in sentence
+
+
+def test_dearest_origin_is_a_finding() -> None:
+    # Bolivia has the highest point estimate but isn't a finding; Kenya is.
+    origins = pl.DataFrame(
+        {
+            "origin": ["Bolivia", "Kenya", "Colombia", "Other"],
+            "raw": [2.0, 0.3, 0.0, 0.5],
+            "like_for_like": [1.4, 0.3, -0.05, 0.6],
+            "low": [-0.5, 0.2, -0.1, 0.4],
+            "high": [3.0, 0.4, 0.0, 0.8],
+            "pooled": [False, False, False, True],
+            "finding": [False, True, False, True],
+        }
+    )
+    sentence = _dearest(origins)
+
+    assert "Bolivia" not in sentence
+    assert "The dearest is Kenya, at +30%." in sentence
+
+
+def test_dearest_sentence_when_every_finding_is_a_discount() -> None:
+    origins = pl.DataFrame(
+        {
+            "origin": ["Kenya", "Brazil"],
+            "raw": [0.0, -0.2],
+            "like_for_like": [0.02, -0.2],
+            "low": [-0.05, -0.3],
+            "high": [0.1, -0.1],
+            "pooled": [False, False],
+            "finding": [False, True],
+        }
+    )
+    sentence = _dearest(origins)
+
+    assert "dearest" not in sentence
+    assert "cheaper" in sentence
+
+
+def test_a_model_that_fails_to_fit_gives_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    import coffee_review.analysis.findings as module
+
+    def broken(*_: object, **__: object) -> pl.DataFrame:
+        raise np.linalg.LinAlgError("singular")
+
+    monkeypatch.setattr(module, "origin_premiums", broken)
+
+    assert findings_from_table(table()) is None
