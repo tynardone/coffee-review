@@ -291,6 +291,12 @@ Designed when reached, each from the keywords and the gold tables.
     pieces in `src/coffee_review/analysis/price_stats.py` (see
     [the explainer](explainers/price-statistics.md)). Findings written up:
     [price premiums](findings/price-premiums.md).
+  - [x] Robustness checks (2026-12-16): `notebooks/price_robustness.py`,
+    with the refits in `src/coffee_review/analysis/price_robustness.py`.
+    The like-for-like index shows no clear rise under any check; Geisha's
+    premium holds (+50% to +60%); Hawaii's falls to +53% within roasters;
+    pack size is a curve; the tasting words add nothing even by ridge.
+    Added to both price findings pages.
 
 Designed when reached.
 

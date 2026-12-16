@@ -168,6 +168,45 @@ columns fit the training roasters' quirks, and the quirks don't carry over.
 - **Origin premiums can be quoted with their intervals.** The large ones
   hold up within roasters; Ecuador's doesn't.
 
+## How robust these are
+
+Written 2026-12-16 from `notebooks/price_robustness.py`, which refits the
+base model with one choice changed at a time. The notebook recomputes every
+number; if the data changes, it is the authority.
+
+| Check | Geisha | Hawaii | Taiwan | Yemen | Panama |
+|---|---|---|---|---|---|
+| As published | +53% | +87% | +80% | +59% | +53% |
+| Rating not held fixed | +60% | +91% | +74% | +68% | +60% |
+| Within roaster | +50% | +53% | +70% | +51% | +52% |
+| US-dollar prices only | +54% | +78% | (4 reviews) | +49% | +46% |
+| Sample packs dropped | +54% | +89% | +87% | +60% | +51% |
+| Without the biggest roaster (JBC) | +55% | +85% | +80% | +63% | +50% |
+
+- **Geisha's premium is robust:** +50% to +60% under every check.
+- **Hawaii's size is not.** Within roasters it falls from +87% to +53%.
+  29 of the 49 roasters that sell Hawaiian coffee sell almost nothing else,
+  with 182 of its 297 reviews, so its premium is partly its specialist
+  roasters' prices. Dropping any one of its four biggest sellers moves it
+  between +70% and +94%. Hawaii is clearly dear; how dear depends on that
+  choice.
+- **Holding rating fixed is a choice that matters.** Geishas rate higher,
+  so part of their premium runs through the rating: +60% without it.
+- **Pack size is a curve, not a straight line.** Against the commonest bag
+  (300–400 g), the price per 100 g is +108% for 100–200 g, +31% for
+  200–300 g, −4% for 400–600 g (not clear) and −30% for 600 g and over
+  (46 reviews). The published "doubling the pack: −40%" fits the small
+  bags and overstates the saving on big ones. The sample-pack premium rests
+  on 41 reviews.
+- **Rating is a gentle curve.** One more point is worth +5.1% at 88 and
+  +7.3% at 96; the intervals overlap, so "+5% per point" is a fair summary.
+- **The extremes don't drive the findings.** Median regression gives close
+  effects (Geisha 0.42 against 0.43 on the log scale; rating 0.041 against
+  0.049). Premiums apply to the typical (geometric-mean) price.
+- **The tasting words still add nothing** when fitted by ridge regression,
+  which can't lose by overfitting: held-out R² 57.7% without them, 56.3%
+  with them (55.4% by least squares).
+
 ## Limits
 
 - These are associations, not causes. A premium says what goes with a
@@ -188,4 +227,5 @@ columns fit the training roasters' quirks, and the quirks don't carry over.
 ```bash
 uv run coffee-review gold
 uv run marimo edit notebooks/price_statistics.py
+uv run marimo edit notebooks/price_robustness.py
 ```

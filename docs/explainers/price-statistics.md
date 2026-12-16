@@ -110,6 +110,33 @@ premiums are known: a +20% origin, a +3% rating slope, a word that adds
 The notebook calls these, draws the charts and writes the prose from the
 results.
 
+## Robustness checks
+
+`notebooks/price_robustness.py` changes one choice of M at a time and
+reports the headline numbers again. The refits live in
+`src/coffee_review/analysis/price_robustness.py`:
+
+- `robustness_table`: the last year's index, Geisha's premium and the
+  dearest origins' premiums under each check: rating not held fixed, within
+  roaster, US-dollar prices only, sample packs dropped, and without each of
+  the biggest roasters.
+- `curvature` and `slope_at`: a squared term added to M, to test whether
+  pack size or rating is a straight line, and the slope at chosen points.
+- `pack_bins`: the pack controls replaced by a dummy per size band, so the
+  pack effect can take any shape.
+- `origin_seller_jackknife`: an origin's premium without each of its
+  biggest sellers in turn.
+- `heldout_r2_ridge`: the held-out test refitted by ridge regression, which
+  chooses its penalty on the training folds, so many keyword columns can't
+  lose by overfitting alone.
+- `median_regression_check`: M's coefficients by OLS and by median
+  regression, side by side.
+
+`tests/analysis/test_price_robustness.py` checks each one on planted data:
+a rating drift that only shows when rating isn't held fixed, a planted
+squared term, a straight-line slope that's the same everywhere, and noise
+keywords that ridge doesn't reward.
+
 ## Privacy
 
 The notebook and the findings show keywords, aggregates, titles and roaster

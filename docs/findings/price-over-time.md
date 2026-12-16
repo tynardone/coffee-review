@@ -138,6 +138,39 @@ fixed, the move toward Taiwanese roasters pulled the typical price *down*
   held fixed; and Panama's premium without its Geishas is +11% (−9% to
   +36%), not clearly different from average.
 
+## How robust this is
+
+Written 2026-12-16 from `notebooks/price_robustness.py`, which refits the
+like-for-like index with one choice changed at a time. The notebook
+recomputes every number; if the data changes, it is the authority.
+
+| Check | 2026 index (2010 = 100) | 95% interval |
+|---|---|---|
+| As published | 91 | 83 to 100 |
+| Rating not held fixed | 98 | 88 to 109 |
+| Within roaster | 97 | 86 to 109 |
+| US-dollar prices only | 96 | 88 to 105 |
+| Sample packs dropped | 92 | 84 to 101 |
+| Without JBC Coffee Roasters | 89 | 81 to 97 |
+| Without Kakalove Cafe | 90 | 82 to 99 |
+| Without Paradise Roasters | 91 | 82 to 101 |
+
+- **No check shows a clear rise.** "The rise is in which coffees were
+  reviewed" holds whatever the choice.
+- **Flat or slightly cheaper depends on the choice.** Six checks give no
+  clear change; two (without JBC, without Kakalove) give a clear fall. The
+  published interval ends at 100.1.
+- **Rating moves the index most.** The average rating went from 90.9 in
+  2010 to 94.0 in 2026. Holding rating fixed treats that rise as better
+  coffee; if it is the reviewer's scale drifting, the index should be read
+  without it (98). Which it is could be tested: are the same roasters' and
+  farms' coffees rated higher over time?
+- **Exchange rates don't drive it.** US-dollar prices alone give 96.
+- **The raw line and the index are different statistics.** The raw line is
+  the median price; the index is on the typical (geometric-mean) price.
+  `quantile_index` gives a median-based index for a like-with-like
+  comparison.
+
 ## Limits
 
 - This is one reviewer's selection of coffees, not the market. It
@@ -158,4 +191,5 @@ fixed, the move toward Taiwanese roasters pulled the typical price *down*
 ```bash
 uv run coffee-review gold
 uv run marimo edit notebooks/price_over_time.py
+uv run marimo edit notebooks/price_robustness.py
 ```
