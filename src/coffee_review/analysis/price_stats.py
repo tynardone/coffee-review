@@ -183,12 +183,18 @@ def _premium_row(estimate: float, se: float, *, base: float = np.e) -> dict[str,
 
 
 def origin_premiums(
-    table: pl.DataFrame, *, roaster_effects: bool = False
+    table: pl.DataFrame,
+    *,
+    roaster_effects: bool = False,
+    controls: Sequence[str] = ALL_CONTROLS,
 ) -> pl.DataFrame:
     """Each origin's premium over the average named origin, like for like.
 
     The average is the unweighted mean of the named countries' effects (every
     level but the ``POOLS``), the regression's reference level counting as 0.
+    ``controls`` defaults to all of them; fewer show how much of each
+    premium the left-out controls explain. It must include ``origin``.
+
     A level the model can't estimate is NaN and left out of the average: its
     column was dropped, or (within roasters) no roaster sells it alongside
     another origin, so a roaster's own effect would pass for the origin's.
@@ -197,7 +203,10 @@ def origin_premiums(
         ``origin, premium, low, high, p, p_adjusted, pooled, reviews``, one
         row per origin level, sorted by premium.
     """
-    fit = fit_base(table, roaster_effects=roaster_effects)
+    if "origin" not in controls:
+        msg = "controls must include 'origin' to measure origin premiums"
+        raise ValueError(msg)
+    fit = fit_base(table, roaster_effects=roaster_effects, controls=controls)
     counts = dict(table.group_by("origin").len().iter_rows())
     levels = sorted(counts)
     reference = _commonest(table["origin"])

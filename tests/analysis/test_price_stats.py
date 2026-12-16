@@ -371,3 +371,34 @@ def test_origin_whose_column_is_dropped_is_not_estimable() -> None:
 
     assert math.isnan(effect["Yemen"])
     assert effect["Kenya"] == pytest.approx(math.exp(0.2) - 1, abs=0.02)
+
+
+def test_origin_premiums_with_fewer_controls_absorb_a_confounded_flag() -> None:
+    # Ethiopia is always natural, so without the process flags its premium
+    # carries the natural effect too.
+    table = planted().with_columns(
+        natural=pl.when(pl.col("origin") == "Ethiopia")
+        .then(1.0)
+        .otherwise(pl.col("natural"))
+    )
+    table = table.with_columns(
+        log_price=pl.col("log_price")
+        + pl.when(pl.col("origin") == "Ethiopia").then(NATURAL).otherwise(0.0)
+        * (1 - planted()["natural"])
+    )
+    full = premiums(origin_premiums(table))
+    without = premiums(
+        origin_premiums(
+            table, controls=("origin", "roaster_country", "pack", "roast", "rating")
+        )
+    )
+
+    assert full["Ethiopia"] == pytest.approx(math.exp(-0.1) - 1, abs=0.02)
+    # About half the other coffees are natural too, and Ethiopia is a quarter
+    # of the average, so it gains about 0.1 * 0.5 * 0.75, roughly 4 points.
+    assert without["Ethiopia"] > full["Ethiopia"] + 0.02
+
+
+def test_origin_premiums_need_origin_among_the_controls() -> None:
+    with pytest.raises(ValueError, match="origin"):
+        origin_premiums(planted(), controls=("rating",))
