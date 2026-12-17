@@ -298,15 +298,10 @@ Designed when reached, each from the keywords and the gold tables.
     pack size is a curve; the tasting words add nothing even by ridge.
     Added to both price findings pages.
 - **M9e.** Analyses suggested by the robustness review (2026-12-16).
-  - [ ] Did ratings inflate, or did coffee improve? Compare the same
-    roasters' ratings over time, and repeat reviews of the same farm or
-    lot. If ratings rose within the same coffees, reviewers grew more
-    generous, and the like-for-like price index shouldn't hold rating
-    fixed (it moves the 2026 index from 91 to 98).
-  - [ ] A value map: who sells above or below their quality? Each
-    roaster's typical leftover price after the model, given rating, finds
-    consistently cheap or dear roasters. Quantile regression gives a "best
-    value at each score" line, which would suit the dashboard.
+  - [x] A value map: which coffees cost more, or less, than typical for
+    their rating and bag size, and for their origin? Median regression;
+    see [findings](findings/value-map.md). (A rating-inflation analysis was
+    on this list and was dropped, 2026-12-16.)
   - [ ] How much of a coffee's price is the roaster? A mixed model splits
     price variation into roaster, origin and coffee levels: does "who
     roasted it" matter more than "where it's from"?
@@ -333,5 +328,6 @@ Designed when reached.
 ## Backlog
 
 - Measure the right `--rate` from real runs and record it (ADR 0005 allows up to 10/s).
+- Cold brew priced per can: three nitro cold brews ("$3.49/12 ounces") are read as 12 oz of beans, so they show as the cheapest coffees for their rating in the value map. The price parse should treat "ounces" on a cold-brew review as fluid ounces, or leave it unpriced.
 - Prices in review text: before 2009 the price field is `NA`, but 78 of 1,738 older pages give a dollar price in the review itself (`Twelve-ounce can $3.29, or $4.39 per pound`). Extracting them is parse/clean work, often with two prices per page. CPI already covers 1997 onwards.
 - Revisit how origin regions are cleaned. Today `origin_growing_region` comes from a hand-kept table (`origin_regions.csv`, ~550 rows), and many of its rows rest on trade knowledge of which place lies in which region rather than on the text. Wanted: cleaning that groups region names from the text alone, without a large lookup table, with any trade-knowledge mapping left to a later enrichment step. Set aside so far (2026-11-29): grouping by each country's commonest names, and taking the most specific name that's common enough.

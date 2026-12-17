@@ -137,6 +137,29 @@ a rating drift that only shows when rating isn't held fixed, a planted
 squared term, a straight-line slope that's the same everywhere, and noise
 keywords that ridge doesn't reward.
 
+## Value map
+
+`notebooks/value_map.py` asks which coffees cost more, or less, than
+typical ([findings](../findings/value-map.md)). It isn't model M: "typical"
+is a median regression (QuantReg, q = 0.5) of log real price per 100 g on
+rating and its square (centred) and a dummy per pack-size band, plus origin
+dummies in the second view. No year terms: prices are already real. The
+fits live in `src/coffee_review/analysis/value_map.py`:
+
+- `value_map` / `value_from_table`: each coffee's typical price and its
+  distance from it (`vs_rating`, `vs_origin`, as `price / typical − 1`),
+  and the typical line for the commonest band. `None` when there are fewer
+  than 500 priced reviews, too few distinct ratings, or a fit fails.
+- `extremes`: the coffees furthest above and below typical.
+- `origin_label`: "Other" reads "Other (pooled)".
+- `pack_bands` (in `price_robustness`): the band labels and each pack's
+  band, shared with `pack_bins`.
+
+`tests/analysis/test_value_map.py` plants coffees whose price is exactly
+origin + rating + pack: a +50% mark-up is found in both views, pack size is
+held fixed, an origin premium shows against rating but not against origin,
+and a rare band gets its own typical price.
+
 ## Privacy
 
 The notebook and the findings show keywords, aggregates, titles and roaster
