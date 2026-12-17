@@ -42,7 +42,12 @@ Two files in `dashboard/`:
     package may not (import-linter's layers). Each chart is built inside a
     small function, because the Jupyter kernel displays every top-level
     expression and assignment in a cell, which would draw a chart several
-    times.
+    times. Its value-map cards call
+    [`coffee_review.analysis.value_map.value_map`](../../src/coffee_review/analysis/value_map.py)
+    the same way: a scatter of price against rating with the typical line,
+    and tabs listing the five coffees furthest above and below typical for
+    their rating and for their origin (titles go through the escaping
+    `table` helper).
   - The **Find a coffee** page is different: its filtering runs in the
     reader's browser. A Python cell passes the finder's rows (names, scores
     and prices, never review text) to the page the way Quarto's `ojs_define`
