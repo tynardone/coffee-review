@@ -106,10 +106,24 @@ def test_typical_line_rises_with_rating_in_the_commonest_band() -> None:
     result = fitted(table)
     assert result.band == "300–400 g"
     ratings = result.line["rating"].to_list()
-    low, high = table["rating"].min(), table["rating"].max()
+    low = np.quantile(table["rating"].to_numpy(), 0.01)
+    high = table["rating"].max()
     assert ratings == list(range(math.floor(low), math.ceil(high) + 1))  # type: ignore[arg-type]
     typical = result.line["typical"].to_numpy()
     assert np.all(np.diff(typical) > 0)
+
+
+def test_typical_line_skips_the_sparse_low_ratings() -> None:
+    # A handful of very low ratings mustn't stretch the line (a curve fitted
+    # mostly on 85-96 bends back up when drawn down to 60).
+    table = coffees()
+    low = [f"s{i}" for i in range(5)]
+    table = table.with_columns(
+        rating=pl.when(pl.col("slug").is_in(low))
+        .then(pl.lit(60.0))
+        .otherwise(pl.col("rating"))
+    )
+    assert fitted(table).line["rating"].min() >= 84  # type: ignore[operator]
 
 
 def test_a_rare_band_gets_its_own_typical_price() -> None:

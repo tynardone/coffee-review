@@ -36,6 +36,9 @@ from coffee_review.analysis.price_trend import (
 if TYPE_CHECKING:
     import duckdb
 
+LINE_FROM = 0.01
+"""The typical line is drawn from this quantile of ratings up to the top."""
+
 POOLED = "Other"
 """The origin level that pools small origins."""
 
@@ -47,7 +50,8 @@ class ValueMap:
     ``coffees``: ``slug, roaster, year, origin, rating, grams, price, band,
     typical_rating, vs_rating, typical_origin, vs_origin`` (prices in real
     dollars per 100 g; ``value_map`` adds ``title`` after ``slug``).
-    ``line``: ``rating, typical`` at each whole rating, in pack band ``band``.
+    ``line``: ``rating, typical`` at each whole rating from the 1st percentile
+    up, in pack band ``band``.
     """
 
     coffees: pl.DataFrame
@@ -99,8 +103,12 @@ def value_from_table(table: pl.DataFrame) -> ValueMap | None:
         typical_origin=pl.Series(np.exp(typical_origin)),
         vs_origin=pl.Series(np.exp(log_price - typical_origin) - 1),
     )
+    # The line starts at the 1st percentile: below it there are too few
+    # coffees for the curve to mean anything (it bends back up).
     ratings = table["rating"].to_numpy()
-    grid = np.arange(math.floor(ratings.min()), math.ceil(ratings.max()) + 1.0)
+    grid = np.arange(
+        math.floor(np.quantile(ratings, LINE_FROM)), math.ceil(ratings.max()) + 1.0
+    )
     line = pl.DataFrame(
         {
             "rating": grid.astype(int),
