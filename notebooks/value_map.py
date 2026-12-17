@@ -39,8 +39,9 @@ def _(mo):
     one year), so there is no separate adjustment for the year. "Typical" is
     a *median* regression of log price: half of comparable coffees cost more,
     half less, and a handful of extreme prices can't drag the line. Rating
-    enters as a curve (rating and its square); bag size as bands (under 100 g,
-    100–200 g, ..., 600 g and over), because the robustness checks found that
+    enters as a curve (rating and its square); bag size as bands (under 30 g for
+    sample vials, 30–100 g, 100–200 g, ..., 600 g and over), because the
+    robustness checks found that
     neither is a straight line. A coffee's distance from typical is
     `price / typical − 1`: +45% means it costs 45% more than typical.
 
@@ -257,10 +258,13 @@ def _(coffees, extremes, origin_label, pl):
 
 
 @app.cell
-def _(mo, origin_above, origin_below, origin_label, rating_above):
+def _(coffees, mo, origin_above, origin_below, origin_label, pl, rating_above):
     _top = origin_above.row(0, named=True)
     _bottom = origin_below.row(0, named=True)
     _shared = len(set(origin_above["slug"]) & set(rating_above["slug"]))
+    _panama = coffees.filter(pl.col("origin") == "Panama")
+    _geisha = float(_panama["title"].str.contains("(?i)geisha|gesha").mean())
+    _cheap_panama = origin_below.filter(pl.col("origin") == "Panama").height
     mo.md(f"""
     **Result.** The dearest for its origin is {_top["title"]}
     ({origin_label(_top["origin"])}, {_top["vs_origin"]:+.0%}). {_shared} of
@@ -268,6 +272,9 @@ def _(mo, origin_above, origin_below, origin_label, rating_above):
     either way. The difference shows lower down and at the cheap end, where
     {_bottom["title"]} ({origin_label(_bottom["origin"])}) is
     {_bottom["vs_origin"]:+.0%} against coffees from its origin.
+    {_cheap_panama} of the ten cheapest for their origin are Panamas: against
+    other Panamas, {_geisha:.0%} of which are Geishas by their title, a
+    Panama that isn't a Geisha looks cheap.
     """)
 
 

@@ -8,7 +8,7 @@ median regression of log real price per 100 g:
   pack size.
 
 Rating enters as a curve (centred rating and its square); pack size as the
-``PACK_EDGES`` bands, against the commonest band. A coffee's
+``BAND_EDGES`` bands, against the commonest band. A coffee's
 ``vs_*`` is ``exp(log_price - typical) - 1``: +0.45 is 45% above typical.
 Medians, not means, so a few extreme prices don't move what's typical.
 """
@@ -35,6 +35,11 @@ from coffee_review.analysis.price_trend import (
 
 if TYPE_CHECKING:
     import duckdb
+
+BAND_EDGES = (30, 100, 200, 300, 400, 600)
+"""Pack-size bands for "typical": ``PACK_EDGES`` with sample vials (under
+30 g, $100-600 per 100 g) split from small bags, so vials don't set a 3.5 oz
+bag's typical price."""
 
 LINE_FROM = 0.01
 """The typical line is drawn from this quantile of ratings up to the top."""
@@ -75,7 +80,7 @@ def value_from_table(table: pl.DataFrame) -> ValueMap | None:
     """The value map from a ``model_table``, or None when it's too thin to fit."""
     if table.height < MIN_PRICED or table["rating"].n_unique() < 3:
         return None
-    labels, band = pack_bands(table["log_grams"].exp().to_numpy())
+    labels, band = pack_bands(table["log_grams"].exp().to_numpy(), BAND_EDGES)
     reference = int(np.bincount(band, minlength=len(labels)).argmax())
     centre = float(table["rating"].mean())  # type: ignore[arg-type]
     log_price = table["log_price"].to_numpy()

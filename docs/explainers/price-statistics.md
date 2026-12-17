@@ -153,7 +153,8 @@ fits live in `src/coffee_review/analysis/value_map.py`:
 - `extremes`: the coffees furthest above and below typical.
 - `origin_label`: "Other" reads "Other (pooled)".
 - `pack_bands` (in `price_robustness`): the band labels and each pack's
-  band, shared with `pack_bins`.
+  band, shared with `pack_bins`. The value map uses `BAND_EDGES`, which
+  splits sample vials (under 30 g) from small bags.
 
 `tests/analysis/test_value_map.py` plants coffees whose price is exactly
 origin + rating + pack: a +50% mark-up is found in both views, pack size is

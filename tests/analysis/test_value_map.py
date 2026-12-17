@@ -160,3 +160,23 @@ def test_extremes_sort_and_stop_at_what_there_is() -> None:
 def test_pooled_origin_is_labelled() -> None:
     assert origin_label("Other") == "Other (pooled)"
     assert origin_label("Kenya") == "Kenya"
+
+
+def test_sample_vials_do_not_set_the_price_of_small_bags() -> None:
+    # 20 g sample vials cost far more per gram than 99 g (3.5 oz) bags; if
+    # they share a band, the vials set the bags' typical price.
+    table = coffees(origin_effects=dict.fromkeys(ORIGIN_EFFECTS, 0.0))
+    vials = [f"s{i}" for i in range(30)]
+    bags = [f"s{i}" for i in range(30, 45)]
+    table = table.with_columns(
+        log_grams=pl.when(pl.col("slug").is_in(vials))
+        .then(pl.lit(math.log(20.0)))
+        .when(pl.col("slug").is_in(bags))
+        .then(pl.lit(math.log(99.0)))
+        .otherwise(pl.col("log_grams")),
+        log_price=pl.when(pl.col("slug").is_in(vials))
+        .then(pl.col("log_price") + math.log(10.0))
+        .otherwise(pl.col("log_price")),
+    )
+    result = fitted(table).coffees.filter(pl.col("slug").is_in(bags))
+    assert abs(float(result["vs_rating"].median())) < 0.25  # type: ignore[arg-type]
