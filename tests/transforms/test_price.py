@@ -307,3 +307,11 @@ def test_drinks_are_fluid_ounces(text: str) -> None:
 
     assert row["price_unit"] == "fluid ounce"
     assert row["price_grams"] is None
+
+
+def test_bare_dollar_from_a_hong_kong_roaster_is_us_dollars() -> None:
+    # Hong Kong roasters write HK$ for their own dollar; a bare $ is US$
+    # (19 of 20 such prices were $8–$60 a bag, far below any HK$ price).
+    currency, inferred, _ = resolve_currency("$", "Hong Kong", CURRENCIES, BY_ROASTER)
+
+    assert (currency, inferred) == ("USD", True)

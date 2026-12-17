@@ -386,7 +386,7 @@ Hand-kept: other ways prices write a currency (`NT`, `£`, `Kč`).
 | `alias` | A spelling as written. |
 | `currency` | Its ISO 4217 code. |
 
-### `roaster_currencies.csv` (36 rows)
+### `roaster_currencies.csv` (35 rows)
 
 Hand-kept: symbols whose currency depends on the roaster's country (`$`, `¥`, `E`, `pesos`).
 
