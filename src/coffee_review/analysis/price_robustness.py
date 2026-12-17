@@ -142,16 +142,14 @@ def _flag_premium(
     return _premium_row(estimate, se)
 
 
-def pack_bins(table: pl.DataFrame, edges: Sequence[float] = PACK_EDGES) -> pl.DataFrame:
-    """Price per 100 g by pack-size bin, like for like, against the commonest bin.
+def pack_bands(
+    grams: np.ndarray, edges: Sequence[float] = PACK_EDGES
+) -> tuple[list[str], np.ndarray]:
+    """Pack-size bands: their labels, and each pack's band index.
 
-    The base model with the pack controls (log grams and the sample flag)
-    replaced by a dummy per bin, so the pack effect can take any shape.
-
-    Returns:
-        ``bin, reviews, premium, low, high, reference``, smallest bin first.
+    A band includes its lower edge: 100 g is in "100–200 g". Labels run
+    "under 100 g", "100–200 g", ..., "600 g and over".
     """
-    grams = table["log_grams"].exp().to_numpy()
     bounds = [0.0, *edges, np.inf]
     labels = [
         f"under {edges[0]:g} g"
@@ -161,7 +159,20 @@ def pack_bins(table: pl.DataFrame, edges: Sequence[float] = PACK_EDGES) -> pl.Da
         else f"{lo:g}–{hi:g} g"
         for lo, hi in itertools.pairwise(bounds)
     ]
-    members = [(grams >= lo) & (grams < hi) for lo, hi in itertools.pairwise(bounds)]
+    return labels, np.searchsorted(np.asarray(edges, dtype=float), grams, side="right")
+
+
+def pack_bins(table: pl.DataFrame, edges: Sequence[float] = PACK_EDGES) -> pl.DataFrame:
+    """Price per 100 g by pack-size bin, like for like, against the commonest bin.
+
+    The base model with the pack controls (log grams and the sample flag)
+    replaced by a dummy per bin, so the pack effect can take any shape.
+
+    Returns:
+        ``bin, reviews, premium, low, high, reference``, smallest bin first.
+    """
+    labels, band = pack_bands(table["log_grams"].exp().to_numpy(), edges)
+    members = [band == i for i in range(len(labels))]
     counts = [int(m.sum()) for m in members]
     reference = int(np.argmax(counts))
     others = [i for i in range(len(labels)) if i != reference and counts[i] > 0]
