@@ -21,7 +21,7 @@ from coffee_review.models.keywords import (
     keyword_frame,
     validate_keywords,
 )
-from coffee_review.pipeline.keywords_report import (
+from coffee_review.pipeline.reports.keywords import (
     KeywordsReport,
     build_keywords_report,
     render_keywords_report,

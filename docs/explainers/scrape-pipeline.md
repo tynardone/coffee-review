@@ -8,7 +8,7 @@ decides when to stop, and sums up the run.
 |---|---|---|
 | `CoffeeScraper` | fetch sitemaps and review pages | `clients/coffee_site.py` |
 | the sitemap parser | turn sitemap XML into a list of reviews | `parsers/sitemap.py` |
-| the fetch rules | decide which reviews to fetch, and which are delisted | `pipeline/fetch_rules.py` |
+| the fetch rules | decide which reviews to fetch, and which are delisted | `transforms/scrape.py` |
 | a `RawStore` | save pages and record what happened | `storage/raw_store.py` |
 
 ## The flow
@@ -51,7 +51,7 @@ would be delisted at once, the sitemap is probably broken, so the run refuses
 delistings blocking a small manifest; `--allow-delisting` overrides the guard.
 
 **3. Choose what to fetch.** `select_reviews_to_fetch` (pure, in
-`fetch_rules.py`) picks new, failed, never-fetched and changed reviews, plus
+`transforms/scrape.py`) picks new, failed, never-fetched and changed reviews, plus
 each review's one refetch the day after it appeared, newest first. `--limit`
 then caps how many this run tries.
 
@@ -118,4 +118,4 @@ In [`tests/pipeline/test_scrape.py`](../../tests/pipeline/test_scrape.py):
 | stopping | `test_pushback_stops_and_next_run_resumes`, `test_five_failures_in_a_row_stop`, `test_success_resets_failure_streak` |
 | gone and failed pages | `test_gone_pages_do_not_stop_and_are_not_refetched`, `test_failed_pages_retried_next_run` |
 
-The fetch rules themselves are tested in `tests/pipeline/test_fetch_rules.py`.
+The fetch rules themselves are tested in `tests/transforms/test_scrape.py`.

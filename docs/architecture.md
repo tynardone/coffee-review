@@ -132,7 +132,7 @@ tests as the real store.
 ```mermaid
 flowchart LR
     sitemaps["sitemap index<br>+ review sitemaps"] -->|clients/coffee_site.py| entries["SitemapEntry<br>(parsers/sitemap.py)"]
-    entries --> rules["what to fetch<br>(pipeline/fetch_rules.py)<br>new · failed · changed<br>lookback · --full"]
+    entries --> rules["what to fetch<br>(transforms/scrape.py)<br>new · failed · changed<br>lookback · --full"]
     manifest[("manifest.sqlite")] --> rules
     rules --> fetch["fetch, rate-limited<br>with retries<br>(clients/http.py)"]
     fetch -->|Fetched| save["save page +<br>manifest row"]

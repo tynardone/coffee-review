@@ -17,11 +17,11 @@ from typing import TYPE_CHECKING
 
 from coffee_review.models.parsed import ParsedPage, ParseIssue
 from coffee_review.parsers.review_page import parse_review_page
-from coffee_review.pipeline.parse_report import (
+from coffee_review.pipeline.progress import NoProgress
+from coffee_review.pipeline.reports.parse import (
     build_parse_report,
     render_report_markdown,
 )
-from coffee_review.pipeline.progress import NoProgress
 from coffee_review.storage.parsed_store import open_parsed_store
 from coffee_review.storage.raw_store import PageNotFoundError, open_raw_store
 
@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from coffee_review.config import Settings
     from coffee_review.models.parsed import ParsedReview
     from coffee_review.models.scrape import ManifestRecord
-    from coffee_review.pipeline.parse_report import ParseReport
     from coffee_review.pipeline.progress import RunProgress
+    from coffee_review.pipeline.reports.parse import ParseReport
     from coffee_review.storage.parsed_store import ParsedStore
     from coffee_review.storage.raw_store import RawStore
 

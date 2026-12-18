@@ -30,7 +30,7 @@ When it's unclear where new code goes, ask what it *does*:
 | makes an HTTP request | `clients/` |
 | reads or writes a file under `data/` | `storage/` |
 | talks to the manifest or saved pages | `storage/` (through a Protocol) |
-| decides which reviews to fetch | `pipeline/fetch_rules.py` (pure) |
+| decides which reviews to fetch | `transforms/scrape.py` (pure) |
 | decides which FX days or CPI years to fetch | `transforms/economic.py` (pure) |
 | turns raw HTML/XML into a model | `parsers/` |
 | turns one table into another | `transforms/` |

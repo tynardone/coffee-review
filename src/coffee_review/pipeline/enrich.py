@@ -1,7 +1,7 @@
 """The enrich stage: clean tables + exchange rates + CPI → prices in one year's dollars.
 
 ``run_enrich`` reads both clean tables and the two economic tables, fills
-single-month CPI gaps, converts every price (``transforms/price_in_usd.py``),
+single-month CPI gaps, converts every price (``transforms/enrich.py``),
 checks both tables against their contract (``models/enriched.py``), and writes
 them with the report. Nothing is written unless every step succeeds.
 
@@ -20,21 +20,21 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from coffee_review.models.enriched import validate_enriched
-from coffee_review.pipeline.enrich_report import (
+from coffee_review.pipeline.reports.enrich import (
     build_enrich_report,
     render_enrich_report,
 )
 from coffee_review.storage.clean_store import open_clean_store
 from coffee_review.storage.economic_store import open_economic_store
 from coffee_review.storage.enriched_store import open_enriched_store
-from coffee_review.transforms.price_in_usd import convert_prices, fill_cpi_gaps
+from coffee_review.transforms.enrich import convert_prices, fill_cpi_gaps
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from coffee_review.config import Settings
     from coffee_review.models.enriched import EnrichedTable
-    from coffee_review.pipeline.enrich_report import EnrichReport
+    from coffee_review.pipeline.reports.enrich import EnrichReport
     from coffee_review.storage.clean_store import CleanStore
     from coffee_review.storage.economic_store import EconomicStore
     from coffee_review.storage.enriched_store import EnrichedStore

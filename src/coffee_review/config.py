@@ -154,7 +154,7 @@ class CleanSettings(BaseModel):
     """How alike two roaster names must be to merge, or to be listed for review.
 
     Scores are ``fuzz.ratio`` between matching keys, as 0–1 (see
-    ``transforms/roasters.py``).
+    ``transforms/clean/roasters.py``).
     """
 
     roaster_merge_at: float = Field(default=0.90, ge=0, le=1)

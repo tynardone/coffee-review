@@ -15,7 +15,7 @@ the input (*arrange*), call the code (*act*), and check the result
 (*assert*).
 
 ```python
-# tests/pipeline/test_fetch_rules.py
+# tests/transforms/test_scrape.py
 def test_find_delistings_relists_reappearing() -> None:
     manifest = {"back": record("back", delisted_at=T)}
 
@@ -59,7 +59,7 @@ outwards:
 
 | Layer | What it does | How it's tested | Example |
 |---|---|---|---|
-| `parsers/`, `transforms/`, `models/` | pure logic | call it with values, compare the output | `tests/transforms/test_scores.py` |
+| `parsers/`, `transforms/`, `models/` | pure logic | call it with values, compare the output | `tests/transforms/clean/test_scores.py` |
 | `clients/` | HTTP | a fake server plugged into httpx | `tests/clients/test_http.py` |
 | `storage/` | files, SQLite, Parquet | a real store in a temp folder | `tests/storage/test_raw_store_contract.py` |
 | `pipeline/` | puts the others in order | real logic, fake client and stores | `tests/pipeline/test_scrape.py` |
@@ -321,7 +321,7 @@ The features used here:
 
 Not every bit of setup needs to be a fixture. Many test files use plain
 functions instead: `settings()`, `site_with(...)` and `scrape(...)` in
-`test_scrape.py`, `record(...)` and `entry(...)` in `test_fetch_rules.py`,
+`test_scrape.py`, `record(...)` and `entry(...)` in `tests/transforms/test_scrape.py`,
 and `run(transform, field, values)` in `tests/transforms/helpers.py`.
 
 A rough rule:
@@ -354,7 +354,7 @@ when several cases share the same steps and differ only in the data.
 **A list of values:**
 
 ```python
-# tests/transforms/test_scores.py
+# tests/transforms/clean/test_scores.py
 @pytest.mark.parametrize("marker", [" NA ", "na", "Na", "n/a", "N/A", "NR"])
 def test_unknown_markers_any_case(marker: str) -> None:
     assert scores([marker]) == ([None], [["unknown_marker"]])
@@ -366,7 +366,7 @@ That's six tests. When one fails, pytest names the input:
 **Input and expected output together, with readable ids:**
 
 ```python
-# tests/pipeline/test_fetch_rules.py
+# tests/transforms/test_scrape.py
 @pytest.mark.parametrize(
     ("delisted", "manifest_size", "exceeds"),
     [
@@ -405,7 +405,7 @@ def test_rejects_what_isnt_an_answer(text: str) -> None:
         parse_bls(text, SERIES)
 ```
 
-**A table of named cases**, for inputs with many fields. `test_fetch_rules.py`
+**A table of named cases**, for inputs with many fields. `tests/transforms/test_scrape.py`
 builds a dict from case name to a small `Case` dataclass, where each field
 has a default, so a case lists only what's different about it:
 
@@ -439,7 +439,7 @@ The tests above check examples: this input gives that output. A
 try to break it.
 
 ```python
-# tests/transforms/test_roasters.py
+# tests/transforms/clean/test_roasters.py
 @given(st.text())
 def test_key_is_idempotent(name: str) -> None:
     assert roaster_key(roaster_key(name)) == roaster_key(name)

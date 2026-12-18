@@ -1,1 +1,1 @@
-"""One module per stage, wiring clients, storage, parsers and transforms together."""
+"""One module per stage and CLI command: clients, storage, parsers, transforms."""

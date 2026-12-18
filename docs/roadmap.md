@@ -15,7 +15,7 @@ The detail of each finished stage is in git history and its ADR.
 | M3 | Clean ([ADR 0008](decisions/0008-clean-in-polars.md)) | The clean tables meet their contract; the transforms have property tests | 2026-11-22 |
 | M4 | Economic data ([ADR 0009](decisions/0009-keep-raw-economic-responses.md)) | FX and CPI are up to date and a rerun costs no requests | 2026-11-23 |
 | M5 | Roaster names ([explainer](explainers/roaster-names.md)) | Every merge has a reason; the review list is worked through | 2026-11-25: 1,696 spellings → 1,544 roasters |
-| — | Origin growing regions (`transforms/growing_regions.py`) | 85%+ of reviews with region text get a region, in every country with 150+ reviews | 2026-11-26 |
+| — | Origin growing regions (`transforms/clean/growing_regions.py`) | 85%+ of reviews with region text get a region, in every country with 150+ reviews | 2026-11-26 |
 | M6 | Enrich: prices in real US dollars per 100 g ([ADR 0010](decisions/0010-enrich-in-polars.md)) | Every unconverted price has a reason; the conversion has hand-worked tests | 2026-11-29: 7,261 of 7,335 converted |
 | M8 | Gold in dbt and a Quarto dashboard ([ADR 0012](decisions/0012-gold-in-dbt-and-a-quarto-dashboard.md), [explainer](explainers/dashboard.md)) | Gold builds with every dbt test passing; the dashboard is live | 2026-12-12 |
 | M9a | Keywords with spaCy ([ADR 0013](decisions/0013-keywords-with-spacy.md)) | `review_keywords` is in gold and the Keywords page is live | 2026-12-13 |

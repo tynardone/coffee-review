@@ -261,11 +261,11 @@ A person reads the report and adds `Hula Daddy,Hula Daddy Kona Coffee` to
 
 | Behavior | Tests |
 |---|---|
-| The key: variants, filler-only names, non-Latin names, `ß`/`Ø`, idempotence | `tests/transforms/test_roasters.py`, *The matching key* |
+| The key: variants, filler-only names, non-Latin names, `ß`/`Ø`, idempotence | `tests/transforms/clean/test_roasters.py`, *The matching key* |
 | Every threshold band, the country gate, chains, generic names | `test_roasters.py`, *The name map* |
 | `roasters.csv` and `distinct_roasters.csv` rows, conflicts, unused rows | `test_roasters.py` |
 | Spellings from the tables, `clean_roaster` | `test_roasters.py`, *From the tables, and back* |
 | Both tables in one run, thresholds from settings | `tests/pipeline/test_clean.py` |
-| Candidates, new-ness, the *Roaster names* section | `tests/pipeline/test_clean_report.py` |
+| Candidates, new-ness, the *Roaster names* section | `tests/pipeline/reports/test_clean.py` |
 
 Why rapidfuzz: [ADR 0004](../decisions/0004-tooling.md).

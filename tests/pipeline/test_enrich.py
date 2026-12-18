@@ -17,7 +17,7 @@ from coffee_review.storage.economic_store import (
     EconomicLayerMissingError,
     EconomicStore,
 )
-from coffee_review.transforms.price_in_usd import IncompleteBaseYearError
+from coffee_review.transforms.enrich import IncompleteBaseYearError
 from tests.fakes import InMemoryCleanStore, InMemoryEnrichedStore
 from tests.pipeline.test_clean import green, parsed_with, roasted
 

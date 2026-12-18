@@ -24,7 +24,7 @@ from coffee_review.pipeline.enrich import enrich
 from coffee_review.pipeline.gold import gold
 from coffee_review.pipeline.keywords import keywords
 from coffee_review.pipeline.parse import parse
-from coffee_review.pipeline.roaster_review import (
+from coffee_review.pipeline.roasters import (
     InvalidReviewSheetError,
     ReviewSheetMissingError,
     apply_roaster_review,

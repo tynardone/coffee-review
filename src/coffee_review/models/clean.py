@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 # --- Rules -------------------------------------------------------------------
 #
 # Every change the clean stage makes to a value is logged under one of these
-# names (see transforms/rules.py). The names are fixed so the report can count
+# names (see transforms/clean/rules.py). The names are fixed so the report can count
 # them and the contract can check them.
 
 type CleanRule = Literal[
