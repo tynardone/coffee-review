@@ -91,75 +91,41 @@ have it and at least 50 don't.
 
 ## How it's built
 
-`src/coffee_review/analysis/price_stats.py` holds the parts whose mistakes
-would become findings:
-
-- `fit_base`: M, with optional roaster dummies, extra columns or fewer
-  controls;
-- `origin_premiums` and `origin_test`;
-- `metric_premiums`;
-- `keyword_indicators`, `keyword_premiums`, `joint_keyword_premiums` and
-  `solid_keywords`;
-- `heldout_r2` and `roaster_folds`;
-- `benjamini_hochberg`.
-
-`tests/analysis/test_price_stats.py` checks each one on planted data whose
-premiums are known: a +20% origin, a +3% rating slope, a word that adds
-15%, a word that only marks an origin, a duplicated word, and so on.
-
-The notebook calls these, draws the charts and writes the prose from the
-results.
+The parts whose mistakes would become findings (the fits, the premiums, the
+corrections) are in `src/coffee_review/analysis/price_stats.py`; the
+notebook calls them, draws the charts and writes the prose.
+`tests/analysis/test_price_stats.py` checks them on planted data whose
+premiums are known: a +20% origin, a +3% rating slope, a word that adds 15%,
+a word that only marks an origin, a duplicated word.
 
 ## Robustness checks
 
-`notebooks/price_robustness.py` changes one choice of M at a time and
-reports the headline numbers again. The refits live in
-`src/coffee_review/analysis/price_robustness.py`:
+`notebooks/price_robustness.py` changes one choice of M at a time and reports
+the headline numbers again (the last year's index, Geisha's premium, the
+dearest origins):
 
-- `robustness_table`: the last year's index, Geisha's premium and the
-  dearest origins' premiums under each check: rating not held fixed, within
-  roaster, US-dollar prices only, sample packs dropped, and without each of
-  the biggest roasters.
-- `curvature` and `slope_at`: a squared term added to M, to test whether
-  pack size or rating is a straight line, and the slope at chosen points.
-- `pack_bins`: the pack controls replaced by a dummy per size band, so the
-  pack effect can take any shape.
-- `origin_seller_jackknife`: an origin's premium without each of its
-  biggest sellers in turn.
-- `heldout_r2_ridge`: the held-out test refitted by ridge regression, which
-  chooses its penalty on the training folds, so many keyword columns can't
-  lose by overfitting alone.
-- `median_regression_check`: M's coefficients by OLS and by median
-  regression, side by side.
+- rating not held fixed; within roaster; US-dollar prices only; sample packs
+  dropped; without each of the biggest roasters;
+- a squared term, to test whether pack size and rating are straight lines,
+  and pack size as a dummy per size band, so it can take any shape;
+- an origin's premium without each of its biggest sellers in turn;
+- the held-out keyword test by ridge regression, so many columns can't lose
+  by overfitting alone;
+- median regression beside OLS.
 
-`tests/analysis/test_price_robustness.py` checks each one on planted data:
-a rating drift that only shows when rating isn't held fixed, a planted
-squared term, a straight-line slope that's the same everywhere, and noise
-keywords that ridge doesn't reward.
+The refits are in `price_robustness.py`, tested on planted data in
+`tests/analysis/test_price_robustness.py`.
 
 ## Value map
 
-`notebooks/value_map.py` asks which coffees cost more, or less, than
-typical ([findings](../findings/value-map.md)). It isn't model M: "typical"
-is a median regression (QuantReg, q = 0.5) of log real price per 100 g on
-rating and its square (centred) and a dummy per pack-size band, plus origin
-dummies in the second view. No year terms: prices are already real. The
-fits live in `src/coffee_review/analysis/value_map.py`:
-
-- `value_map` / `value_from_table`: each coffee's typical price and its
-  distance from it (`vs_rating`, `vs_origin`, as `price / typical − 1`),
-  and the typical line for the commonest band. `None` when there are fewer
-  than 500 priced reviews, too few distinct ratings, or a fit fails.
-- `extremes`: the coffees furthest above and below typical.
-- `origin_label`: "Other" reads "Other (pooled)".
-- `pack_bands` (in `price_robustness`): the band labels and each pack's
-  band, shared with `pack_bins`. The value map uses `BAND_EDGES`, which
-  splits sample vials (under 30 g) from small bags.
-
-`tests/analysis/test_value_map.py` plants coffees whose price is exactly
-origin + rating + pack: a +50% mark-up is found in both views, pack size is
-held fixed, an origin premium shows against rating but not against origin,
-and a rare band gets its own typical price.
+`notebooks/value_map.py` asks which coffees cost more, or less, than typical
+([findings](../findings/value-map.md)). It isn't model M: "typical" is a
+median regression of log real price per 100 g on rating and its square and a
+dummy per pack-size band (with sample vials under 30 g apart from small
+bags), plus origin dummies in the second view. No year terms: prices are
+already real. A coffee's distance from typical is `price / typical − 1`.
+The fits are in `value_map.py`, tested in `tests/analysis/test_value_map.py`
+on coffees priced exactly by origin, rating and pack.
 
 ## Privacy
 

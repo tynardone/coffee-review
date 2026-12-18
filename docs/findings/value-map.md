@@ -1,9 +1,8 @@
 # Findings: which coffees cost more, or less, than typical
 
-What the value-map analysis (M9e) found. Written 2026-12-17 from the
-notebook run on that day's data: 7,024 priced reviews, 2010 to 2026. Every
-number here comes from the notebook, which recomputes them on each run. If
-the data changes, the notebook is the authority, not this page.
+What the value-map analysis (M9e) found, from the notebook run on
+2026-12-17: 7,024 priced reviews, 2010 to 2026. The notebook recomputes every
+number; if the data changes, it is the authority, not this page.
 
 - Notebook: `notebooks/value_map.py`
   ([how it works](../explainers/price-statistics.md#value-map))
@@ -18,7 +17,8 @@ Each coffee is judged on its own, not by its roaster, in two views:
 Prices are real (inflation-adjusted) US dollars per 100 g. "Typical" is a
 median regression of log price: half of comparable coffees cost more, half
 less. Rating enters as a curve, bag size as bands (under 30 g for sample
-vials, 30–100 g, 100–200 g, …, 600 g and over). "+45%" means 45% above typical.
+vials, 30–100 g, 100–200 g, …, 600 g and over). "+45%" means 45% above
+typical.
 
 ## The bottom line
 
@@ -26,8 +26,7 @@ vials, 30–100 g, 100–200 g, …, 600 g and over). "+45%" means 45% above typ
 odd prices.** About three in five coffees are within 25% of typical for
 their rating. The dearest are rare lots (Panama Geishas, civet coffees,
 coffee from Pitcairn Island and South Africa) at 12 to 28 times typical
-for their rating.
-The cheapest are instant coffee, cold brew priced per can, and coffees from
+for their rating. The cheapest are instant coffee, cold brew priced per can, and coffees from
 Taiwanese roasters, whose prices as written are low for their rating.
 Where a coffee comes from explains much of "dear for its rating": the
 typical Panama costs +129% against typical for its rating, the typical
@@ -43,7 +42,7 @@ same bag-size band.
 
 ## The typical price at each rating
 
-For a 300–400 g bag (the commonest), the typical price is $4.93 per 100 g
+For a 300–400 g bag (the commonest), the typical price is $4.92 per 100 g
 at 88 points, $6.18 at 92 and $8.05 at 96: +64% from 88 to 96. The second
 four points add more than the first (+30% against +26%).
 
@@ -94,8 +93,6 @@ extreme prices are extreme either way. The origin view changes the cheap
 end: six of its ten cheapest are Panamas, none of them Geishas. Against
 other Panamas, 63% of which are Geishas by their title, a Panama that
 isn't a Geisha looks cheap.
-
-The notebook lists ten each way in both views.
 
 ## How far coffees stray
 

@@ -58,7 +58,7 @@ each part explains.
 | Piece | What it does |
 |---|---|
 | `analysis/flags.py` | Variety and process flags (Geisha, natural, anaerobic, …) from titles and notes-field keywords, using the terms in `analysis/lookups/price_flags.csv`. Tasting notes are never used: there "honey" and "natural" describe flavour. |
-| `analysis/price_trend.py` | `load_priced` (priced reviews from 2010, with notes keywords), `model_table` (log price, pooled origins and roaster countries, pack features, flags), `year_index`, `quantile_index` (median regression), and `oaxaca`. |
+| `analysis/price_trend.py` | Which reviews count (priced, from 2010), the model's features, the like-for-like index (by OLS and by median regression), and the decomposition of the rise. |
 | `notebooks/price_over_time.py` | Eleven sections, each written as why we're looking → method → the evidence → what it shows → what that justifies next. |
 
 The module is tested on small hand-made tables whose answers are worked out

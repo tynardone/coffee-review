@@ -65,7 +65,7 @@ make them. Coffees sold green are left out.
 
 | Piece | What it does |
 |---|---|
-| `analysis/flavour.py` | `load_tasting_keywords`, `load_context`, `keyword_matrix`, `era_vocabulary`, `reduce`, `cluster` (k-means or Ward), `k_scores`, `stability_scan`, `cluster_stability`, `top_keywords`, `cluster_quality`, `grade`, `cramers_v`. |
+| `analysis/flavour.py` | The loaders, the keyword matrix, dimension reduction, clustering (k-means or Ward), choosing k, stability, and grading each cluster. |
 | `analysis/lookups/structure_words.csv` | The hand-kept list of structure words (acidity, body, mouthfeel, finish, balance terms) used to mark keywords as structure or flavour. Every other keyword counts as flavour. |
 | `notebooks/flavour_clusters.py` | Twelve sections, each written as why we're looking → method → the evidence → what it shows → what that justifies next. |
 

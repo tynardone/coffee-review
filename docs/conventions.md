@@ -6,80 +6,22 @@ re-decided in every change. If a rule stops fitting, change it here first, with 
 
 ## Packages
 
-```
-src/coffee_review/
-  cli.py               Typer app: parses arguments, calls pipeline functions. No logic.
-  config.py            Settings only.
-  logging_setup.py     Terminal + run-log logging for CLI runs. Used by cli only.
-  progress_display.py  The Rich progress bar. Used by cli only.
-  models/              pydantic models: the contracts between stages.
-    common.py          Slugs, UTC datetimes, the frozen base, formatting helpers.
-    scrape.py          Sitemap entries, manifest rows, scrape summaries.
-    parsed.py          Parsed review records and parse issues.
-    clean.py           The clean-table contract (pandera) and cleaning-rule names.
-    economic.py        Exchange-rate and CPI rows and the economic-table contracts.
-    enriched.py        The enriched-table contract, built from the reference year.
-    keywords.py        The keyword-table contract.
-    contract_checks.py Checks shared by the pandera contracts.
-  clients/             Talk to the outside world over HTTP. Return raw text/JSON.
-    economic.py        Telling an economic-data source's answer from a refusal.
-  storage/             Read and write each data layer on disk. Know paths and formats.
-    roaster_lookups.py The one writer of the hand-kept roaster CSVs (roasters apply).
-  parsers/             Pure functions: raw HTML/XML/JSON in, models out. No I/O.
-  transforms/          Pure functions on tables: clean, convert, adjust.
-    rules.py           raw_<field> / _rule_<field> columns, the cleaning log.
-    dates.py, scores.py, roast.py, places.py, roasters.py, price.py, units.py,
-    lots.py, text.py
-                       One module per field family.
-    economic.py        What FX days and CPI years to fetch; build the economic tables.
-    growing_regions.py An origin's growing region, from lookups/origin_regions.csv.
-    price_in_usd.py    Prices in US dollars of the reference year (the enrich stage).
-    keywords.py        Keywords from review text with a spaCy pipeline passed in.
-    lookup_tables.py   Loads the CSVs in lookups/ (the one file access allowed).
-    lookups/           Hand-kept and generated lookup tables, versioned with code.
-  pipeline/            One module per stage: wires clients + storage + parsers/transforms.
-    progress.py        The progress Protocol a stage reports through (no display code).
-    keywords.py        Finds keywords in the clean reviews' text with spaCy.
-    gold.py            Runs dbt (dbt/) in a child process to build the gold tables.
-  dashboard/           What the public dashboard shows. Top layer, beside cli.
-    queries.py         One function per chart, over the gold tables (DuckDB → Polars).
+What each package does, and the dependency rule that import-linter checks on
+every commit, are in [architecture.md](architecture.md#the-dependency-tree).
+Each module's docstring says what it holds. The rules for writing code within
+them:
 
-dbt/                   The dbt project: staging (ephemeral) and gold models, tests.
-dashboard/             The Quarto dashboard; it only calls coffee_review.dashboard.
-```
-
-Every package has an `__init__.py`, including those under `tests/`. Import from
-the module that defines a name (`coffee_review.models.scrape`), not from a
-package that re-exports it.
-
-### The dependency rule
-
-Drawn, with the data flow, in [architecture.md](architecture.md); checked on
-every commit and in CI by import-linter (`uv run lint-imports`).
-
-```
-cli → pipeline → {clients, storage, parsers, transforms} → {models, config}
-cli → {logging_setup, progress_display}
-```
-
-Imports only point along the arrows. Nothing imports `cli` or `pipeline`.
-Display and logging setup are the CLI's concern: a pipeline reports progress
-through `pipeline/progress.py`'s Protocol and logs with `logging`, never
-knowing how either is shown.
-`parsers` and `transforms` import no I/O at all (no `httpx`, no file access),
-except that `transforms/lookup_tables.py` reads its own CSVs with
-`importlib.resources`: they're code, not pipeline data. They're versioned and
-reviewed like code, including the two roaster CSVs, which
-`coffee-review roasters apply` appends to through `storage/roaster_lookups.py`
-(the one writer). That only works from a source checkout (`uv sync` installs
-the package editable); the rows it adds are a change to commit.
-That's what lets them be tested with plain inputs, and what stops one stage
-reaching into another.
-
-**Only `storage/` knows data formats and paths.** Everything else holds a
-storage Protocol (`RawStore`, …) and talks in project terms: slugs, models,
-datetimes, strings. One factory (`open_raw_store`) picks the implementation, so
-swapping storage is a change in one place ([ADR 0006](decisions/0006-sqlite-manifest-and-storage-boundary.md)).
+- Every package has an `__init__.py`, including those under `tests/`.
+- Import from the module that defines a name (`coffee_review.models.scrape`),
+  not from a package that re-exports it.
+- Display and logging setup belong to the CLI: a pipeline reports progress
+  through `pipeline/progress.py`'s Protocol and logs with `logging`.
+- `parsers` and `transforms` do no I/O, except `transforms/lookup_tables.py`
+  reading its own CSVs. Those CSVs are code: versioned and reviewed, and
+  `coffee-review roasters apply` appends to the two roaster ones through
+  `storage/roaster_lookups.py` (the one writer), as a change to commit.
+- Only `storage/` knows data formats and paths; everything else holds a
+  storage Protocol.
 
 When it's unclear where new code goes, ask what it *does*:
 
@@ -95,15 +37,12 @@ When it's unclear where new code goes, ask what it *does*:
 | runs a stage from start to finish | `pipeline/` |
 | reads command-line arguments | `cli.py` |
 
-### Clean-stage transforms
+### Lookup tables
 
-Each transform is `LazyFrame → LazyFrame`. It reads `raw_<field>` (the pipeline
-renames parsed fields so clean columns can reuse their names), adds typed
-columns, and adds `_rule_<field>`: the list of `CleanRule`s it applied to that
-row. Every value that becomes null must have a rule; the pipeline checks.
 A lookup table gains a row when the clean report lists a real place, currency
 or unit it doesn't know, never to make a doubtful value pass. The ISO lists are
-generated by `scripts/generate_lookup_tables.py`, never edited by hand.
+generated by `scripts/generate_lookup_tables.py`, never edited by hand. How
+the clean transforms use them: [architecture.md](architecture.md#clean).
 
 ## Data layers
 

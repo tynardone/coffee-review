@@ -268,6 +268,4 @@ A person reads the report and adds `Hula Daddy,Hula Daddy Kona Coffee` to
 | Both tables in one run, thresholds from settings | `tests/pipeline/test_clean.py` |
 | Candidates, new-ness, the *Roaster names* section | `tests/pipeline/test_clean_report.py` |
 
-Why it's built this way (the approaches considered, and the evidence behind
-the thresholds) is in the roadmap's M5 entry and
-[ADR 0004](../decisions/0004-tooling.md) for rapidfuzz.
+Why rapidfuzz: [ADR 0004](../decisions/0004-tooling.md).

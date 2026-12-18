@@ -63,7 +63,11 @@ and it isn't just a convention: two **import-linter** contracts in
 
 ```mermaid
 flowchart TD
-    cli["<b>cli.py</b><br>arguments → pipeline calls"]
+    subgraph top ["entry points: never import each other"]
+        cli["<b>cli.py</b><br>arguments → pipeline calls"]
+        dashboard["<b>dashboard/</b><br>queries over gold"]
+        analysis["<b>analysis/</b><br>the notebooks' tested models"]
+    end
 
     subgraph runs ["run a stage"]
         pipeline["<b>pipeline/</b><br>scrape · parse · clean<br>+ reports"]
@@ -101,11 +105,15 @@ flowchart TD
 
 The two contracts:
 
-1. **Layers.** `cli`, then `pipeline` beside `logging_setup` and
-   `progress_display`, then `clients | storage | parsers | transforms`, then
-   `models | config`. A module may import from the layers below it, never
-   above. Packages on the same layer may not import each other: a parser
-   can't reach storage, and a transform can't make an HTTP request.
+1. **Layers.** `cli | dashboard | analysis`, then `pipeline` beside
+   `logging_setup` and `progress_display`, then
+   `clients | storage | parsers | transforms`, then `models | config`. A
+   module may import from the layers below it, never above. Packages on the
+   same layer may not import each other: a parser can't reach storage, a
+   transform can't make an HTTP request, and the `dashboard` package can't
+   import `analysis` (the dashboard's `index.qmd` can, since it isn't part of
+   the package). `dashboard` and `analysis` read gold, so their arrows down
+   are few; the diagram leaves them out.
 2. **Pure code does no I/O.** `parsers`, `transforms` and `models` may not
    import `httpx` or `sqlite3`. (Transforms do read their own lookup CSVs,
    which ship with the code, through `importlib.resources`.)
