@@ -1,7 +1,7 @@
 # How roaster names are grouped
 
 A walkthrough of
-[`src/coffee_review/transforms/roasters.py`](../../src/coffee_review/transforms/roasters.py):
+[`src/coffee_review/transforms/clean/roasters.py`](../../src/coffee_review/transforms/clean/roasters.py):
 how the clean stage turns 1,696 roaster spellings into 1,544 roasters, and
 how a person's decisions are kept.
 
@@ -194,7 +194,7 @@ Automatic `close_spelling` merges are listed too, so a person can check them.
 
 ### Settling an item
 
-The easy way is the **review sheet**, `data/clean/roaster_review.csv`, which
+The easy way is the **review sheet**, `data/silver/clean/roaster_review.csv`, which
 every clean writes. It has one row per pair, with both sides' evidence side by
 side, so it opens well in a spreadsheet:
 

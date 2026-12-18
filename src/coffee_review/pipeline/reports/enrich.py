@@ -1,6 +1,6 @@
 """The enrich report: which year's dollars prices are in, and what was converted.
 
-Written to ``data/enriched/report.md`` on every run. Its first line names the
+Written to ``data/silver/enriched/report.md`` on every run. Its first line names the
 scale, so nobody reads a ``price_usd_2025`` without knowing what it means:
 
     Prices in 2025 US dollars (CPI-U, US city average, annual mean of 2025;

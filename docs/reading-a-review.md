@@ -52,4 +52,4 @@ is usually higher.
 
 How the clean stage handles the readings the site printed oddly (the
 2002–03 swap, typos, `0` for not measured) is in
-[`transforms/clean/roast.py`](../src/coffee_review/transforms/roast.py).
+[`transforms/clean/roast.py`](../src/coffee_review/transforms/clean/roast.py).

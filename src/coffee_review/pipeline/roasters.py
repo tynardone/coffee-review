@@ -1,6 +1,6 @@
 """The roaster review sheet: deciding roaster pairs in a spreadsheet.
 
-Each clean run writes ``data/clean/roaster_review.csv``: one row per roaster
+Each clean run writes ``data/silver/clean/roaster_review.csv``: one row per roaster
 pair waiting for a person, with both sides' evidence (review counts, places,
 first and last review) and an empty ``decision`` column. A decision typed in
 the sheet but not yet applied is carried over to the next run's sheet.

@@ -1,7 +1,7 @@
 """The parse report: what a parse run found, for people to read.
 
 Built from the records and issues with plain Python (no I/O), then rendered as
-Markdown for ``data/parsed/report.md``. It answers three questions:
+Markdown for ``data/bronze/parsed/report.md``. It answers three questions:
 
 - **Coverage:** how often each field was found, per dataset.
 - **Surprises:** labels and headings the alias table didn't know, and issues.

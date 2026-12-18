@@ -455,7 +455,7 @@ ROASTED_SCHEMA = _polars_schema(CleanRoastedFrame)
 GREEN_SCHEMA = _polars_schema(CleanGreenFrame)
 LOG_SCHEMA = _polars_schema(CleanLogFrame)
 
-# The roaster review sheet (data/clean/roaster_review.csv): one row per roaster
+# The roaster review sheet (data/silver/clean/roaster_review.csv): one row per roaster
 # pair waiting for a person; every column is text, since people edit it.
 REVIEW_SHEET_COLUMNS: tuple[str, ...] = (
     "kind",

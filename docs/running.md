@@ -25,11 +25,11 @@ and it carries on.
 - Exit 3: the site pushed back (a 429, 403, challenge page, or 5 failures in
   a row).
 - Full DEBUG log: `data/logs/scrape-<UTC time>.log`. The manifest:
-  `sqlite3 data/raw/manifest.sqlite "select status, count(*) from reviews group by 1"`.
+  `sqlite3 data/bronze/raw/manifest.sqlite "select status, count(*) from reviews group by 1"`.
 
 ## Parse
 
-`coffee-review parse` (about 6 s) writes `data/parsed/{roasted,green}/`
+`coffee-review parse` (about 6 s) writes `data/bronze/parsed/{roasted,green}/`
 (`reviews.parquet` with values as text, `extra_fields.parquet`),
 `parse_issues.parquet` and `report.md`. In the report, *Unknown labels and
 headings* should be empty: anything there is a new field name (add it to
@@ -40,7 +40,7 @@ the clean stage's starting point. Why values stay text:
 ## Clean
 
 `coffee-review clean` (about 1 s) writes the typed tables to
-`data/clean/{roasted,green}/reviews.parquet`, every rule applied to a value
+`data/silver/clean/{roasted,green}/reviews.parquet`, every rule applied to a value
 to `cleaning_log.parquet`, and `report.md`. It stops without writing if a
 table breaks its contract (`models/clean.py`) or a value became empty with no
 rule saying why.
@@ -62,18 +62,18 @@ coffee-review cpi   # US CPI-U from the BLS; no key
 coffee-review fx    # exchange rates; needs COFFEE_REVIEW_OPENEXCHANGERATES__API_KEY
 ```
 
-These write `data/economic/fx.parquet` (units per US dollar, the 1st of each
+These write `data/silver/economic/fx.parquet` (units per US dollar, the 1st of each
 month since 2010) and `cpi.parquet` (monthly since 1997; October 2025 was never
 collected). Each run asks only for what isn't saved: about 200 requests for
 the first `fx` run (the free plan allows 1,000 a month), 3 for `cpi`, none
-after. Responses are kept under `data/raw/`, and the tables are rebuilt from
+after. Responses are kept under `data/bronze/raw/`, and the tables are rebuilt from
 them ([ADR 0009](decisions/0009-keep-raw-economic-responses.md)). Exit 3: the
 source refused or didn't answer; rerun later.
 
 ## Enrich
 
 `coffee-review enrich` needs `clean`, `fx` and `cpi`, and makes no requests.
-It writes `data/enriched/{roasted,green}/reviews.parquet` with prices in US
+It writes `data/silver/enriched/{roasted,green}/reviews.parquet` with prices in US
 dollars of the reference year (`COFFEE_REVIEW_ENRICH__BASE_YEAR`, default
 2025; columns carry the year) and per 100 g, and `report.md`. A year without
 all 12 CPI months stops the run. Every unconverted price says why in
@@ -82,7 +82,7 @@ all 12 CPI months stops the run. Every unconverted price says why in
 ## Keywords
 
 `coffee-review keywords` (about a minute) needs `clean`. It writes
-`data/keywords/review_keywords.parquet` (review, field, keyword) and
+`data/silver/keywords/review_keywords.parquet` (review, field, keyword) and
 `report.md`. Negated words ("no bitterness"), people's names and keywords in
 fewer than `COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS` reviews (default 20) don't
 count. The report lists what was dropped, to tune

@@ -7,7 +7,7 @@ computed.
 ## The short version
 
 ```
-data/clean/roasted (tasting notes, local only)
+data/silver/clean/roasted (tasting notes, local only)
   → coffee_review.analysis.embeddings (tested: load notes, embed, cache)
   → data/embeddings/tasting_notes.parquet (slug, model, vector; git-ignored)
   → notebooks/flavour_embeddings.py (the story, reusing analysis/flavour.py)

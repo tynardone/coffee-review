@@ -153,7 +153,7 @@ def render() -> str:
     """The whole data dictionary as Markdown."""
     sections = [
         _intro(),
-        "## Raw layer: `data/raw/`",
+        "## Raw layer (bronze): `data/bronze/raw/`",
         (
             "Saved pages are gzipped HTML at `reviews/<slug>.html.gz`. The manifest"
             " records what is known about each review."
@@ -164,14 +164,14 @@ def render() -> str:
             ManifestRecord,
         ),
         _files_table(
-            "Economic-data responses: `data/raw/fx/`, `data/raw/cpi/`",
+            "Economic-data responses: `data/bronze/raw/fx/`, `data/bronze/raw/cpi/`",
             (
                 "Written by `fx` and `cpi`. The tidy economic tables are rebuilt from"
                 " these on every run (ADR 0009)."
             ),
             RAW_ECONOMIC,
         ),
-        "## Parsed layer: `data/parsed/`",
+        "## Parsed layer (bronze): `data/bronze/parsed/`",
         (
             "Every value is text, exactly as the page had it (ADR 0007). Written by"
             " `parse`, read by `clean`."
@@ -188,7 +188,7 @@ def render() -> str:
             "Pages worth a look. Never stops a run.",
             ParseIssue,
         ),
-        "## Clean layer: `data/clean/`",
+        "## Clean layer (silver): `data/silver/clean/`",
         (
             "Typed columns, checked against the contract in `models/clean.py` on every"
             " run (ADR 0008). Written by `clean`."
@@ -207,7 +207,7 @@ def render() -> str:
             CleanLogFrame,
         ),
         _rules_table(),
-        "## Economic layer: `data/economic/`",
+        "## Economic layer (silver): `data/silver/economic/`",
         (
             "Exchange rates and US CPI for the enrich stage to convert and adjust"
             " prices with."
@@ -222,7 +222,7 @@ def render() -> str:
             FxFrame,
         ),
         _pandera_table("`cpi.parquet`", "One row per series and month.", CpiFrame),
-        "## Enriched layer: `data/enriched/`",
+        "## Enriched layer (silver): `data/silver/enriched/`",
         (
             "The clean tables with prices put on one scale: US dollars of a"
             " reference year, set by `COFFEE_REVIEW_ENRICH__BASE_YEAR` (default"
@@ -236,7 +236,7 @@ def render() -> str:
         _enriched_table(
             "`green/reviews.parquet`", "Every clean green column, then:", "green"
         ),
-        "## Keyword layer: `data/keywords/`",
+        "## Keyword layer (silver): `data/silver/keywords/`",
         (
             "Keywords found in each roasted review's text by `keywords`"
             " (spaCy; ADR 0013): noun phrases, each counted once as itself"
@@ -252,7 +252,7 @@ def render() -> str:
             "One row per review, text field and keyword.",
             KEYWORDS_SCHEMA,
         ),
-        "## Gold layer: `data/gold/coffee.duckdb`",
+        "## Gold layer (gold): `data/gold/coffee.duckdb`",
         (
             "Tables for reading, built by dbt from the enriched and keyword layers and"
             " written by `gold` (ADR 0012): `reviews` (one row per roasted"
@@ -284,10 +284,10 @@ def _intro() -> str:
         " that drive cleaning. For how the layers connect, see"
         " [architecture.md](architecture.md).\n\n"
         "| Layer | Where | Written by |\n|---|---|---|\n"
-        "| Raw | `data/raw/` | `coffee-review scrape` |\n"
-        "| Parsed | `data/parsed/` | `coffee-review parse` |\n"
-        "| Clean | `data/clean/` | `coffee-review clean` |\n"
-        "| Economic | `data/economic/` (responses in `data/raw/`) |"
+        "| Raw | `data/bronze/raw/` | `coffee-review scrape` |\n"
+        "| Parsed | `data/bronze/parsed/` | `coffee-review parse` |\n"
+        "| Clean | `data/silver/clean/` | `coffee-review clean` |\n"
+        "| Economic | `data/silver/economic/` (responses in `data/bronze/raw/`) |"
         " `coffee-review fx`, `coffee-review cpi` |"
     )
 

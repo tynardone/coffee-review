@@ -301,7 +301,7 @@ def test_clean_success_prints_report(clean_spy: CleanSpy) -> None:
 
 def test_clean_missing_parsed_layer(clean_spy: CleanSpy) -> None:
     clean_spy.error = ParsedLayerMissingError(
-        "no parsed data at data/parsed/roasted/reviews.parquet: run parse first"
+        "no parsed data at data/bronze/parsed/roasted/reviews.parquet: run parse first"
     )
 
     result = runner.invoke(app, ["clean"])
@@ -388,9 +388,11 @@ def test_enrich_reports_and_fails_cleanly(
     [
         (None, 0, "report: data/silver/keywords/report.md"),
         (
-            CleanLayerMissingError("no clean data at data/clean: run clean first"),
+            CleanLayerMissingError(
+                "no clean data at data/silver/clean: run clean first"
+            ),
             1,
-            "keywords failed: no clean data at data/clean: run clean first",
+            "keywords failed: no clean data at data/silver/clean: run clean first",
         ),
     ],
     ids=["finished", "no-clean-data"],

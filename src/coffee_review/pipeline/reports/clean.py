@@ -1,7 +1,7 @@
 """The clean report: what a clean run changed, and what needs a person's look.
 
 Built from the clean tables and the cleaning log with Polars (no I/O), then
-rendered as Markdown for ``data/clean/report.md``. It answers:
+rendered as Markdown for ``data/silver/clean/report.md``. It answers:
 
 - **What changed:** every rule applied, per field, with examples.
 - **What to review:** values the clean stage couldn't place or parse, and close
@@ -390,8 +390,8 @@ def _review_section(report: CleanReport) -> list[str]:
         "Values that weren't understood, or were matched by a close spelling.",
         "Fix one by adding its spelling to a lookup table in",
         "`src/coffee_review/transforms/lookups/`, then run `coffee-review clean`.",
-        "Roaster items are easiest in `data/clean/roaster_review.csv`: type `same`",
-        "or `different` in its `decision` column, then run",
+        "Roaster items are easiest in `data/silver/clean/roaster_review.csv`: type",
+        "`same` or `different` in its `decision` column, then run",
         "`coffee-review roasters apply` and `coffee-review clean`. (By hand: a row",
         "in `roasters.csv` for the same roaster, `distinct_roasters.csv` for",
         "different ones or to undo a wrong close spelling.)",

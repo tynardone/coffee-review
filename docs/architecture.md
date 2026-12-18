@@ -8,20 +8,21 @@ reasons behind the structure are in the [decision records](decisions/).
 ## The pipeline at a glance
 
 Each stage is one command. It reads one data layer and writes the next, and
-never reaches back past the layer it reads.
+never reaches back past the layer it reads. Every layer belongs to a tier
+(see [The tiers](#the-tiers)).
 
 ```mermaid
 flowchart LR
     site(["coffeereview.com"])
     apis(["OpenExchangeRates<br>BLS"])
-    raw[("data/raw/<br>manifest.sqlite<br>reviews/*.html.gz")]
-    parsed[("data/parsed/<br>roasted, green<br>reviews.parquet")]
-    clean[("data/clean/<br>roasted, green<br>reviews.parquet<br>cleaning_log.parquet<br>roaster_review.csv")]
+    raw[("data/bronze/raw/<br>manifest.sqlite<br>reviews/*.html.gz")]
+    parsed[("data/bronze/parsed/<br>roasted, green<br>reviews.parquet")]
+    clean[("data/silver/clean/<br>roasted, green<br>reviews.parquet<br>cleaning_log.parquet<br>roaster_review.csv")]
     lookups[["transforms/lookups/*.csv<br>places, currencies, units"]]
-    rawref[("data/raw/<br>fx/, cpi/<br>JSON responses")]
-    economic[("data/economic/<br>fx, cpi")]
-    enriched[("data/enriched/<br>roasted, green<br>reviews.parquet")]
-    keywords[("data/keywords/<br>review_keywords.parquet")]
+    rawref[("data/bronze/raw/<br>fx/, cpi/<br>JSON responses")]
+    economic[("data/silver/economic/<br>fx, cpi")]
+    enriched[("data/silver/enriched/<br>roasted, green<br>reviews.parquet")]
+    keywords[("data/silver/keywords/<br>review_keywords.parquet")]
     gold[("data/gold/<br>coffee.duckdb<br>reviews, roasters,<br>green_reviews,<br>review_keywords")]
     dashboard(["dashboard/<br>Quarto → GitHub Pages"])
 
@@ -39,26 +40,50 @@ flowchart LR
     gold -->|"quarto render / publish"| dashboard
 ```
 
-| Layer | Written by | What it holds | Every run |
-|---|---|---|---|
-| Raw (bronze) | `scrape` | the HTML as fetched, and a manifest of what was fetched when | adds and refreshes pages (incremental) |
-| Parsed | `parse` | one row per review, every value as the page's text | replaced in full (≈6 s) |
-| Clean (silver) | `clean` | typed columns, a log of every change, a report | replaced in full (≈1 s) |
-| Economic | `fx`, `cpi` | exchange rates and US CPI; the responses they came from in `data/raw/` | fetches only what's missing; tables rebuilt in full |
-| Enriched | `enrich` | the clean tables with every price in US dollars of the reference year, and per 100 g | replaced in full (<1 s) |
-| Keywords | `keywords` | one row per review, text field and keyword; never the text | replaced in full (≈70 s) |
-| Gold | `gold` (dbt) | tables for reading: one row per review, a roaster summary, green reviews, the keywords; no review text | replaced in full (≈3 s) |
+| Layer | Tier | Written by | What it holds | Every run |
+|---|---|---|---|---|
+| Raw | bronze | `scrape` | the HTML as fetched, and a manifest of what was fetched when | adds and refreshes pages (incremental) |
+| Parsed | bronze | `parse` | one row per review, every value as the page's text | replaced in full (≈6 s) |
+| Clean | silver | `clean` | typed columns, a log of every change, a report | replaced in full (≈1 s) |
+| Economic | silver | `fx`, `cpi` | exchange rates and US CPI; the responses they came from in `data/bronze/raw/` | fetches only what's missing; tables rebuilt in full |
+| Enriched | silver | `enrich` | the clean tables with every price in US dollars of the reference year, and per 100 g | replaced in full (<1 s) |
+| Keywords | silver | `keywords` | one row per review, text field and keyword; never the text | replaced in full (≈70 s) |
+| Gold | gold | `gold` (dbt) | tables for reading: one row per review, a roaster summary, green reviews, the keywords; no review text | replaced in full (≈3 s) |
 
 Each stage also writes a Markdown report next to its data
-(`data/parsed/report.md`, `data/clean/report.md`, `data/enriched/report.md`,
-`data/keywords/report.md`) and a run log under
+(`data/bronze/parsed/report.md`, `data/silver/clean/report.md`, `data/silver/enriched/report.md`,
+`data/silver/keywords/report.md`) and a run log under
 `data/logs/`.
+
+## The tiers
+
+Every data layer belongs to one of three tiers, and lives in its tier's
+folder (`storage/layers.py` is the one map from layer to folder):
+
+| Tier | Layers | What's true of it |
+|---|---|---|
+| **Bronze** | raw, parsed | What the sources said: pages and responses as received, and parsed values still the page's text ([ADR 0007](decisions/0007-parse-text-type-later.md)). |
+| **Silver** | clean, economic, enriched, keywords | Typed tables, each checked against its contract before it's written. Joining reference data (exchange rates, CPI) is silver work, so enriched is silver. |
+| **Gold** | gold | Tables for readers, built by dbt from silver. No review text. |
+
+The rules, and what checks each:
+
+1. **Data only moves up a tier.** Stages after clean (`enrich`, `keywords`,
+   `gold`) never read bronze, and the bronze and silver stores never use each
+   other: import-linter contracts, since the stores are split into
+   `storage/bronze/` and `storage/silver/`.
+2. **Nothing reaches silver unchecked.** Every silver stage validates its
+   tables before writing any; each stage has a test that a contract break
+   writes nothing.
+3. **Outside the pipeline, read gold.** The `dashboard` package imports no
+   storage or pipeline code; `analysis` may read silver for review text (which
+   never reaches gold), never bronze. Both import-linter contracts.
 
 ## The dependency tree
 
 Code is split by what it *does*, and imports only point down. This is the
 dependency rule ([ADR 0002](decisions/0002-src-layout-and-dependency-rule.md)),
-and it isn't just a convention: two **import-linter** contracts in
+and it isn't just a convention: **import-linter** contracts in
 `pyproject.toml` check it on every commit and in CI (`uv run lint-imports`).
 
 ```mermaid
@@ -70,16 +95,16 @@ flowchart TD
     end
 
     subgraph runs ["run a stage"]
-        pipeline["<b>pipeline/</b><br>scrape · parse · clean<br>+ reports"]
+        pipeline["<b>pipeline/</b><br>one module per command<br>+ reports/"]
         logging_setup["<b>logging_setup.py</b>"]
         progress["<b>progress_display.py</b>"]
     end
 
     subgraph workers ["workers: never import each other"]
         clients["<b>clients/</b><br>HTTP only"]
-        storage["<b>storage/</b><br>files and formats only"]
+        storage["<b>storage/</b><br>bronze/ · silver/<br>files and formats only"]
         parsers["<b>parsers/</b><br>HTML/XML → models, pure"]
-        transforms["<b>transforms/</b><br>tables → tables, pure"]
+        transforms["<b>transforms/</b><br>each stage's logic, pure"]
     end
 
     subgraph contracts ["shared shapes"]
@@ -103,7 +128,7 @@ flowchart TD
     pipeline --> config
 ```
 
-The two contracts:
+The contracts that make it the rule:
 
 1. **Layers.** `cli | dashboard | analysis`, then `pipeline` beside
    `logging_setup` and `progress_display`, then
@@ -117,6 +142,16 @@ The two contracts:
 2. **Pure code does no I/O.** `parsers`, `transforms` and `models` may not
    import `httpx` or `sqlite3`. (Transforms do read their own lookup CSVs,
    which ship with the code, through `importlib.resources`.)
+3. **Reports are pure.** `pipeline/reports/` turns a stage's results into
+   Markdown and imports no storage, clients or I/O.
+
+The tier contracts (above) sit beside these.
+
+**Inside the layers, code is named by stage.** `transforms/enrich.py` is the
+enrich stage's logic, `pipeline/enrich.py` runs it, `pipeline/reports/enrich.py`
+reports on it, `storage/silver/enriched_store.py` holds what it writes, and
+`models/enriched.py` is its contract. The clean stage has enough field
+modules to get its own folder, `transforms/clean/`.
 
 **Only `storage/` knows paths and formats.** The pipeline holds Protocols
 (`RawStore`, `ParsedStore`, `CleanStore`) and talks in rows, frames and
@@ -138,7 +173,7 @@ flowchart LR
     fetch -->|Fetched| save["save page +<br>manifest row"]
     fetch -->|Failed / Gone| record["record outcome"]
     fetch -->|Pushback| stop(["stop cleanly, exit 3"])
-    save --> raw[("data/raw/")]
+    save --> raw[("data/bronze/raw/")]
     record --> raw
 ```
 
@@ -152,13 +187,13 @@ works, and when it stops, is in
 
 ```mermaid
 flowchart LR
-    raw[("data/raw/")] -->|RawStore| page["one saved page"]
+    raw[("data/bronze/raw/")] -->|RawStore| page["one saved page"]
     page --> parser["parsers/review_page.py<br>find every label<br>(parsers/field_aliases.py)"]
     parser -->|record| records["RoastedReview /<br>GreenReview"]
     parser -->|problems| issues["ParseIssue"]
     records --> report["parse report<br>coverage · unknowns ·<br>value shapes"]
     issues --> report
-    records -->|ParsedStore| parsed[("data/parsed/")]
+    records -->|ParsedStore| parsed[("data/bronze/parsed/")]
     issues --> parsed
     report --> parsed
 ```
@@ -170,7 +205,7 @@ page never stops the run: it becomes a `ParseIssue`.
 
 ```mermaid
 flowchart TD
-    parsed[("data/parsed/")] -->|"ParsedStore.read_table"| rename["rename fields to raw_*"]
+    parsed[("data/bronze/parsed/")] -->|"ParsedStore.read_table"| rename["rename fields to raw_*"]
     rename --> dates["dates.py<br>review_month, harvest"]
     dates --> scores["scores.py<br>rating, 1–10 scores"]
     scores --> roast["roast.py<br>roast level, Agtron<br>(needs review_month)"]
@@ -187,7 +222,7 @@ flowchart TD
     log --> contract{"pandera contract<br>(models/clean.py)"}
     contract -->|breaks| stop2(["stop: CleanContractError,<br>nothing written"])
     contract -->|passes| report["clean report<br>to review, marked new<br>vs the last run's log"]
-    report -->|"CleanStore.write"| clean[("data/clean/")]
+    report -->|"CleanStore.write"| clean[("data/silver/clean/")]
 ```
 
 Every transform is `LazyFrame → LazyFrame`. It reads `raw_<field>`, adds typed
@@ -204,7 +239,7 @@ cleaned; how, step by step, is in
 
 ```mermaid
 flowchart TD
-    saved[("data/raw/fx/openexchangerates/&lt;day&gt;.json<br>data/raw/cpi/bls/&lt;series&gt;/&lt;request&gt;.json")] -->|EconomicStore| parse["parse every saved response"]
+    saved[("data/bronze/raw/fx/openexchangerates/&lt;day&gt;.json<br>data/bronze/raw/cpi/bls/&lt;series&gt;/&lt;request&gt;.json")] -->|EconomicStore| parse["parse every saved response"]
     parse --> plan["what's missing?<br>transforms/economic.py<br>(today in UTC, passed in)"]
     plan -->|nothing| rebuild
     plan -->|"missing days / years"| fetch["fetch<br>clients/openexchangerates.py · bls.py"]
@@ -214,7 +249,7 @@ flowchart TD
     stop --> rebuild
     rebuild --> contract{"pandera contract<br>(models/economic.py)"}
     contract -->|breaks| stop2(["stop, exit 1,<br>nothing written"])
-    contract -->|passes| ref[("data/economic/")]
+    contract -->|passes| ref[("data/silver/economic/")]
 ```
 
 The saved responses are the source of truth; the tables are always rebuilt

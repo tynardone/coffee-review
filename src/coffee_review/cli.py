@@ -115,7 +115,7 @@ def scrape_command(
         ),
     ] = False,
 ) -> None:
-    """Download new and changed reviews into data/raw. Stops on any pushback.
+    """Download new and changed reviews into data/bronze/raw. Stops on any pushback.
 
     Exit codes: 0 finished, 1 error, 2 bad options, 3 stopped by the site.
     """
@@ -156,7 +156,7 @@ def scrape_command(
 
 @app.command("parse")
 def parse_command() -> None:
-    """Parse every saved review page into data/parsed, and write a report.
+    """Parse every saved review page into data/bronze/parsed, and write a report.
 
     Exit codes: 0 finished (issues are in the report), 1 error.
     """
@@ -183,7 +183,7 @@ def parse_command() -> None:
 
 @app.command("clean")
 def clean_command() -> None:
-    """Clean the parsed reviews into typed tables in data/clean, with a report.
+    """Clean the parsed reviews into typed tables in data/silver/clean, with a report.
 
     Values that need a look are listed in the report, and a warning says when
     any are new since the last run. Exit codes: 0 finished, 1 error (including
@@ -208,7 +208,7 @@ def clean_command() -> None:
 
 @app.command("enrich")
 def enrich_command() -> None:
-    """Put every price in US dollars of one year, in data/enriched, with a report.
+    """Put every price in one year's US dollars, in data/silver/enriched, with a report.
 
     The year is COFFEE_REVIEW_ENRICH__BASE_YEAR (default 2025) and names the
     price columns (price_usd_2025). Needs clean, fx and cpi to have run.
@@ -233,9 +233,9 @@ def enrich_command() -> None:
 
 @app.command("keywords")
 def keywords_command() -> None:
-    """Find keywords in the roasted reviews' text, in data/keywords, with a report.
+    """Find keywords in the roasted reviews' text (data/silver/keywords), and report.
 
-    Reads data/clean (run clean first) and makes no requests. A keyword is
+    Reads data/silver/clean (run clean first) and makes no requests. A keyword is
     kept if it's in at least COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS reviews
     (default 20). Exit codes: 0 finished, 1 error (no clean data yet, or the
     table breaking its contract).
@@ -264,8 +264,8 @@ def keywords_command() -> None:
 def gold_command() -> None:
     """Build the gold tables with dbt in data/gold/coffee.duckdb, for the dashboard.
 
-    Reads data/enriched and data/keywords (run enrich and keywords first) and
-    makes no requests. Runs every dbt model and test in dbt/. Exit codes: 0
+    Reads data/silver/enriched and data/silver/keywords (run enrich and keywords
+    first) and makes no requests. Runs every dbt model and test in dbt/. Exit codes: 0
     finished, 1 error (no enriched or keyword data, a reference year that
     doesn't match it, or a failed dbt test).
     """
@@ -286,7 +286,7 @@ def gold_command() -> None:
 
 
 roasters = typer.Typer(
-    help="Settle roaster names a person decides (data/clean/roaster_review.csv).",
+    help="Settle roaster names by hand (data/silver/clean/roaster_review.csv).",
     no_args_is_help=True,
 )
 app.add_typer(roasters, name="roasters")
@@ -294,7 +294,7 @@ app.add_typer(roasters, name="roasters")
 
 @roasters.command("apply")
 def roasters_apply_command() -> None:
-    """Turn decisions in data/clean/roaster_review.csv into hand-kept rows.
+    """Turn decisions in data/silver/clean/roaster_review.csv into hand-kept rows.
 
     Type same or different in the sheet's decision column (and, for same, an
     optional name to keep), then run this. It adds rows to roasters.csv and
@@ -316,7 +316,7 @@ def roasters_apply_command() -> None:
 
 @app.command("fx")
 def fx_command() -> None:
-    """Bring exchange rates in data/economic up to date (responses in data/raw).
+    """Bring exchange rates in data/silver/economic up to date (responses in bronze).
 
     Asks only for days not saved yet. Needs COFFEE_REVIEW_OPENEXCHANGERATES__API_KEY.
     Exit codes: 0 finished, 1 error, 3 stopped by the source (refused, bad key,
@@ -327,7 +327,7 @@ def fx_command() -> None:
 
 @app.command("cpi")
 def cpi_command() -> None:
-    """Bring US CPI-U in data/economic up to date (responses in data/raw).
+    """Bring US CPI-U in data/silver/economic up to date (responses in bronze).
 
     Asks only for months not saved yet; no key needed. Exit codes: 0 finished,
     1 error, 3 stopped by the source (refused or not answering); a rerun carries

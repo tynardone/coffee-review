@@ -13,12 +13,12 @@ can be rerun on its own.
 
 | Stage | Command | Writes |
 |---|---|---|
-| Scrape: new and changed pages, via the sitemap | `coffee-review scrape` | `data/raw/` |
-| Parse: fields out of the HTML, as text | `coffee-review parse` | `data/parsed/` |
-| Clean: typed dates, scores, places, prices, roaster names | `coffee-review clean` | `data/clean/` |
-| Economic data: exchange rates and US CPI | `coffee-review fx`, `coffee-review cpi` | `data/economic/` |
-| Enrich: prices in real US dollars per 100 g | `coffee-review enrich` | `data/enriched/` |
-| Keywords: from the review text, with spaCy | `coffee-review keywords` | `data/keywords/` |
+| Scrape: new and changed pages, via the sitemap | `coffee-review scrape` | `data/bronze/raw/` |
+| Parse: fields out of the HTML, as text | `coffee-review parse` | `data/bronze/parsed/` |
+| Clean: typed dates, scores, places, prices, roaster names | `coffee-review clean` | `data/silver/clean/` |
+| Economic data: exchange rates and US CPI | `coffee-review fx`, `coffee-review cpi` | `data/silver/economic/` |
+| Enrich: prices in real US dollars per 100 g | `coffee-review enrich` | `data/silver/enriched/` |
+| Keywords: from the review text, with spaCy | `coffee-review keywords` | `data/silver/keywords/` |
 | Gold: dbt tables for reading | `coffee-review gold` | `data/gold/coffee.duckdb` |
 | Dashboard: Quarto, from gold | `quarto preview dashboard` | `dashboard/_site/` |
 

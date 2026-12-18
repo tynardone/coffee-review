@@ -47,17 +47,18 @@ the clean transforms use them: [architecture.md](architecture.md#clean).
 ## Data layers
 
 Each stage reads one layer and writes the next. These names are used the same
-way in paths, module names and CLI commands.
+way in paths, module names and CLI commands. Each layer belongs to a tier
+([architecture.md](architecture.md#the-tiers)), and its folder is in its tier's.
 
-| Layer | Path | Written by |
-|-------|------|-----------|
-| raw | `data/raw/` | scrape (pages, manifest); fx, cpi (`fx/`, `cpi/` responses) |
-| parsed | `data/parsed/` | parse |
-| clean | `data/clean/` | clean |
-| economic | `data/economic/` | fx, cpi |
-| enriched | `data/enriched/` | enrich |
-| keywords | `data/keywords/` | keywords |
-| gold | `data/gold/` | gold (dbt) |
+| Layer | Tier | Path | Written by |
+|-------|------|------|-----------|
+| raw | bronze | `data/bronze/raw/` | scrape (pages, manifest); fx, cpi (`fx/`, `cpi/` responses) |
+| parsed | bronze | `data/bronze/parsed/` | parse |
+| clean | silver | `data/silver/clean/` | clean |
+| economic | silver | `data/silver/economic/` | fx, cpi |
+| enriched | silver | `data/silver/enriched/` | enrich |
+| keywords | silver | `data/silver/keywords/` | keywords |
+| gold | gold | `data/gold/` | gold (dbt) |
 
 `data/` is never committed.
 

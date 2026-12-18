@@ -15,9 +15,9 @@ vars:
   base_year: 2025
   # Where the enriched tables are. Relative paths are from the repo root,
   # where dbt is run (`dbt build --project-dir dbt --profiles-dir dbt`).
-  enriched_dir: data/enriched
+  enriched_dir: data/silver/enriched
   # Where the keyword table is (`coffee-review keywords`).
-  keywords_dir: data/keywords
+  keywords_dir: data/silver/keywords
 
 models:
   coffee_review:

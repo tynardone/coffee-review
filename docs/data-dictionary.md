@@ -6,12 +6,12 @@ Every table the pipeline writes, layer by layer, and the lookup tables that driv
 
 | Layer | Where | Written by |
 |---|---|---|
-| Raw | `data/raw/` | `coffee-review scrape` |
-| Parsed | `data/parsed/` | `coffee-review parse` |
-| Clean | `data/clean/` | `coffee-review clean` |
-| Economic | `data/economic/` (responses in `data/raw/`) | `coffee-review fx`, `coffee-review cpi` |
+| Raw | `data/bronze/raw/` | `coffee-review scrape` |
+| Parsed | `data/bronze/parsed/` | `coffee-review parse` |
+| Clean | `data/silver/clean/` | `coffee-review clean` |
+| Economic | `data/silver/economic/` (responses in `data/bronze/raw/`) | `coffee-review fx`, `coffee-review cpi` |
 
-## Raw layer: `data/raw/`
+## Raw layer (bronze): `data/bronze/raw/`
 
 Saved pages are gzipped HTML at `reviews/<slug>.html.gz`. The manifest records what is known about each review.
 
@@ -32,7 +32,7 @@ One row per review the sitemaps have listed. Written by `scrape`.
 | `first_seen_at` | datetime (UTC) | no | When this review first appeared in a sitemap (UTC). |
 | `delisted_at` | datetime (UTC) | yes | When the review dropped out of the sitemaps (UTC); its saved copy is kept. |
 
-### Economic-data responses: `data/raw/fx/`, `data/raw/cpi/`
+### Economic-data responses: `data/bronze/raw/fx/`, `data/bronze/raw/cpi/`
 
 Written by `fx` and `cpi`. The tidy economic tables are rebuilt from these on every run (ADR 0009).
 
@@ -41,7 +41,7 @@ Written by `fx` and `cpi`. The tidy economic tables are rebuilt from these on ev
 | `fx/openexchangerates/<YYYY-MM-DD>.json` | One exchange-rate response per day (UTC), exactly as received; a 'not_available' answer is kept too, so that day isn't asked again. |
 | `cpi/bls/<series>/<YYYYMMDDTHHMMSSZ>_<start>-<end>.json` | One CPI response per request: when it was made (UTC) and the years it asked for. A month can appear in several; the newest wins. |
 
-## Parsed layer: `data/parsed/`
+## Parsed layer (bronze): `data/bronze/parsed/`
 
 Every value is text, exactly as the page had it (ADR 0007). Written by `parse`, read by `clean`.
 
@@ -123,7 +123,7 @@ Pages worth a look. Never stops a run.
 | `kind` | `no_review_template` / `duplicate_label` / `missing_required` / `page_missing` / `parse_error` | no | What kind of problem: no_review_template, duplicate_label, missing_required, page_missing or parse_error. |
 | `detail` | text | no | A short note saying what was found. |
 
-## Clean layer: `data/clean/`
+## Clean layer (silver): `data/silver/clean/`
 
 Typed columns, checked against the contract in `models/clean.py` on every run (ADR 0008). Written by `clean`.
 
@@ -257,7 +257,7 @@ The values of `cleaning_log.rule`: every change the clean stage makes.
 | `unknown_unit` | A unit not in the lookup tables (multipacks: "six 8-ounce cans"). Quantity and unit are empty. |
 | `zero_width_removed` | Invisible zero-width characters removed from the text. |
 
-## Economic layer: `data/economic/`
+## Economic layer (silver): `data/silver/economic/`
 
 Exchange rates and US CPI for the enrich stage to convert and adjust prices with. Rebuilt in full from the saved responses and checked against the contracts in `models/economic.py` on every run. Written by `fx` and `cpi`. A period the source has no data for (October 2025's CPI) is simply absent.
 
@@ -285,7 +285,7 @@ Key: each (`month`, `series`) appears once.
 | `series` | String | no | – | The series id (CUUR0000SA0: CPI-U, all items, US city average, not seasonally adjusted). |
 | `index_value` | Float64 | no | > 0 | The index for the month (1982–84 = 100 for CUUR0000SA0). |
 
-## Enriched layer: `data/enriched/`
+## Enriched layer (silver): `data/silver/enriched/`
 
 The clean tables with prices put on one scale: US dollars of a reference year, set by `COFFEE_REVIEW_ENRICH__BASE_YEAR` (default 2025). The year names two of the columns, shown here for the default. Checked against the contract in `models/enriched.py` on every run (ADR 0010). Written by `enrich`.
 
@@ -313,7 +313,7 @@ Every clean green column, then:
 | `price_cpi_estimated` | Boolean | no | – | The review month's CPI was estimated from the months either side (a month the BLS never published). |
 | `price_conversion` | Enum (5 values, in order) | no | – | Why the price was or wasn't converted: no_price, no_review_month, no_fx_rate, no_cpi_month, converted. |
 
-## Keyword layer: `data/keywords/`
+## Keyword layer (silver): `data/silver/keywords/`
 
 Keywords found in each roasted review's text by `keywords` (spaCy; ADR 0013): noun phrases, each counted once as itself ("dark chocolate" is not also "dark" and "chocolate"), and nouns and describing words that stand on their own, in dictionary form and lower case. Kept only if found in at least `COFFEE_REVIEW_KEYWORDS__MIN_REVIEWS` reviews (default 20); negated mentions and people's names are left out. The text itself is never stored. Checked against `models/keywords.py` on every run.
 
@@ -330,7 +330,7 @@ Key: each (`slug`, `field`, `keyword`) appears once.
 | `keyword` | String | no | not empty | Lemmatised, lower-case keyword. |
 | `kind` | Enum (3 values, in order) | no | – | How it was found. |
 
-## Gold layer: `data/gold/coffee.duckdb`
+## Gold layer (gold): `data/gold/coffee.duckdb`
 
 Tables for reading, built by dbt from the enriched and keyword layers and written by `gold` (ADR 0012): `reviews` (one row per roasted review), `roasters` (one row per roaster, summarised from `reviews`), `green_reviews` and `review_keywords` (the keyword layer, joined to `reviews` by slug). The review text is left out, and prices have stable names (`price_usd_real`, `price_per_100g_real`, with the year in `price_reference_year`). Every column is described, typed and tested in `dbt/models/gold/_gold.yml`, and dbt enforces the types when it builds each table.
 
