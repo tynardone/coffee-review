@@ -13,7 +13,11 @@ import pytest
 
 from coffee_review.clients.openexchangerates import MissingApiKeyError
 from coffee_review.config import Settings
+from coffee_review.models.economic import EconomicContractError
+from coffee_review.pipeline import economic as economic_module
 from coffee_review.pipeline.economic import EconomicRunResult, fx, run_fx
+from coffee_review.storage.silver.economic_store import EconomicLayerMissingError
+from coffee_review.transforms.economic import build_fx as build
 from tests.economic_samples import NOT_AVAILABLE, fx_client, oxr_body
 from tests.pipeline.economic_stores import Stores, temp_stores
 
@@ -221,3 +225,17 @@ def test_describe_one_gap_and_empty_table() -> None:
 
     assert "1 gap (2025-10)" in line.describe()
     assert line.describe().endswith("· fx.parquet 0 rows")
+
+
+async def test_a_contract_break_writes_no_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        economic_module, "build_fx", lambda rates: build(rates).drop("currency")
+    )
+    stores = temp_stores(tmp_path)
+
+    with pytest.raises(EconomicContractError):
+        await run(stores)
+    with pytest.raises(EconomicLayerMissingError):
+        stores.tables.read_table("fx")

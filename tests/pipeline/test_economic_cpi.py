@@ -8,17 +8,19 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 import httpx
+import pytest
 
-from coffee_review.models.economic import CpiFile
+from coffee_review.models.economic import CpiFile, EconomicContractError
+from coffee_review.pipeline import economic as economic_module
 from coffee_review.pipeline.economic import EconomicRunResult, run_cpi
+from coffee_review.storage.silver.economic_store import EconomicLayerMissingError
+from coffee_review.transforms.economic import build_cpi as build
 from tests.economic_samples import SERIES, bls_body, bls_client, published_through
 from tests.pipeline.economic_stores import Stores, temp_stores
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-    import pytest
 
     from tests.economic_samples import Reply
 
@@ -166,3 +168,17 @@ async def test_corrupt_saved_file_skipped_and_its_years_fetched_again(
     assert asked[0] == (1997, 2006)
     assert "won't parse" in caplog.text
     assert stores.tables.read_table("cpi")["month"].min() == date(1997, 1, 1)
+
+
+async def test_a_contract_break_writes_no_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        economic_module, "build_cpi", lambda parsed: build(parsed).drop("series")
+    )
+    stores = temp_stores(tmp_path)
+
+    with pytest.raises(EconomicContractError):
+        await run(stores)
+    with pytest.raises(EconomicLayerMissingError):
+        stores.tables.read_table("cpi")

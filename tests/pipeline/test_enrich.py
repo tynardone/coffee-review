@@ -10,14 +10,15 @@ import polars as pl
 import pytest
 
 from coffee_review.models.economic import CPI_SCHEMA, FX_SCHEMA
-from coffee_review.models.enriched import validate_enriched
+from coffee_review.models.enriched import EnrichContractError, validate_enriched
+from coffee_review.pipeline import enrich as enrich_module
 from coffee_review.pipeline.clean import run_clean
 from coffee_review.pipeline.enrich import MissingCpiSeriesError, run_enrich
 from coffee_review.storage.silver.economic_store import (
     EconomicLayerMissingError,
     EconomicTableStore,
 )
-from coffee_review.transforms.enrich import IncompleteBaseYearError
+from coffee_review.transforms.enrich import IncompleteBaseYearError, convert_prices
 from tests.fakes import InMemoryCleanStore, InMemoryEnrichedStore
 from tests.pipeline.test_clean import green, parsed_with, roasted
 
@@ -168,3 +169,24 @@ def test_a_cpi_series_with_no_rows_says_so(tmp_path: Path) -> None:
             base_year=2025,
             cpi_series="OTHER",
         )
+
+
+def test_a_contract_break_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        enrich_module,
+        "convert_prices",
+        lambda *args: convert_prices(*args).drop("price_conversion"),
+    )
+    enriched = InMemoryEnrichedStore()
+
+    with pytest.raises(EnrichContractError):
+        run_enrich(
+            clean=clean_store(),
+            economic=economic_store(tmp_path),
+            enriched=enriched,
+            base_year=2025,
+            cpi_series=SERIES,
+        )
+    assert enriched.writes == 0

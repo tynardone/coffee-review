@@ -7,7 +7,12 @@ from typing import TYPE_CHECKING
 import pytest
 import spacy
 
-from coffee_review.models.keywords import validate_keywords
+from coffee_review.models.keywords import (
+    KeywordsContractError,
+    keyword_frame,
+    validate_keywords,
+)
+from coffee_review.pipeline import keywords as keywords_module
 from coffee_review.pipeline.keywords import run_keywords
 from coffee_review.storage.silver.clean_store import CleanLayerMissingError
 from tests.fakes import InMemoryCleanStore, InMemoryKeywordsStore
@@ -148,3 +153,16 @@ def test_summary_line(nlp: Language) -> None:
     assert result.report.summary() == (
         f"keywords: {words:,} keywords · 2 of 3 reviews have one · {rows:,} rows"
     )
+
+
+def test_a_contract_break_writes_nothing(
+    nlp: Language, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        keywords_module,
+        "keyword_frame",
+        lambda found: keyword_frame(found).drop("kind"),
+    )
+
+    with pytest.raises(KeywordsContractError):
+        run(nlp)

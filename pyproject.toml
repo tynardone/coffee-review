@@ -139,6 +139,56 @@ source_modules = [
 ]
 forbidden_modules = ["httpx", "sqlite3"]
 
+[[tool.importlinter.contracts]]
+# The tiers (storage/layers.py): bronze is what sources said, silver is typed
+# and checked, gold is for readers. Data only moves up a tier.
+name = "Tiers: bronze and silver stores don't use each other"
+type = "independence"
+modules = ["coffee_review.storage.bronze", "coffee_review.storage.silver"]
+
+[[tool.importlinter.contracts]]
+name = "Tiers: the stages after clean read silver, never bronze"
+type = "forbidden"
+source_modules = [
+    "coffee_review.pipeline.enrich",
+    "coffee_review.pipeline.keywords",
+    "coffee_review.pipeline.gold",
+]
+forbidden_modules = ["coffee_review.storage.bronze"]
+
+[[tool.importlinter.contracts]]
+name = "Tiers: the dashboard reads gold only"
+type = "forbidden"
+source_modules = ["coffee_review.dashboard"]
+forbidden_modules = [
+    "coffee_review.storage",
+    "coffee_review.pipeline",
+    "coffee_review.clients",
+    "coffee_review.parsers",
+    "coffee_review.transforms",
+]
+# The lookup tables ship with the code (reference data, not a data layer).
+ignore_imports = [
+    "coffee_review.dashboard.queries -> coffee_review.transforms.lookup_tables",
+]
+
+[[tool.importlinter.contracts]]
+# Review text never reaches gold, so a text analysis may read it from silver.
+name = "Tiers: analyses read gold, or silver for review text, never bronze"
+type = "forbidden"
+source_modules = ["coffee_review.analysis"]
+forbidden_modules = [
+    "coffee_review.storage.bronze",
+    "coffee_review.pipeline",
+    "coffee_review.clients",
+]
+
+[[tool.importlinter.contracts]]
+name = "Reports are pure: no storage, clients or I/O"
+type = "forbidden"
+source_modules = ["coffee_review.pipeline.reports"]
+forbidden_modules = ["coffee_review.storage", "coffee_review.clients", "httpx", "sqlite3"]
+
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
