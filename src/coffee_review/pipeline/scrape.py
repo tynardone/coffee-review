@@ -29,7 +29,7 @@ from coffee_review.parsers.sitemap import (
     parse_sitemap_index,
 )
 from coffee_review.pipeline.progress import NoProgress
-from coffee_review.storage.raw_store import ManifestSchemaError, open_raw_store
+from coffee_review.storage.bronze.raw_store import ManifestSchemaError, open_raw_store
 from coffee_review.transforms.scrape import (
     DELISTING_LIMIT,
     DELISTING_MIN_COUNT,
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from coffee_review.config import Settings
     from coffee_review.models.scrape import SitemapEntry
     from coffee_review.pipeline.progress import RunProgress
-    from coffee_review.storage.raw_store import RawStore
+    from coffee_review.storage.bronze.raw_store import RawStore
 
 logger = logging.getLogger(__name__)
 

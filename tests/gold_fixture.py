@@ -17,8 +17,8 @@ import polars as pl
 
 from coffee_review.models.enriched import year_columns
 from coffee_review.models.keywords import keyword_frame
-from coffee_review.storage.enriched_store import ParquetEnrichedStore
-from coffee_review.storage.keywords_store import ParquetKeywordsStore
+from coffee_review.storage.silver.enriched_store import ParquetEnrichedStore
+from coffee_review.storage.silver.keywords_store import ParquetKeywordsStore
 from tests.models.test_enriched_contract import enriched
 
 if TYPE_CHECKING:

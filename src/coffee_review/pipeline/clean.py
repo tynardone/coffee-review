@@ -23,8 +23,8 @@ from coffee_review.config import CleanSettings
 from coffee_review.models.clean import GREEN_SCHEMA, ROASTED_SCHEMA, validate_clean
 from coffee_review.pipeline.reports.clean import build_clean_report, render_clean_report
 from coffee_review.pipeline.roasters import build_review_sheet
-from coffee_review.storage.clean_store import open_clean_store
-from coffee_review.storage.parsed_store import open_parsed_store
+from coffee_review.storage.bronze.parsed_store import open_parsed_store
+from coffee_review.storage.silver.clean_store import open_clean_store
 from coffee_review.transforms.clean.dates import clean_harvest, clean_review_month
 from coffee_review.transforms.clean.lots import clean_lot_size
 from coffee_review.transforms.clean.places import clean_origin, clean_roaster_location
@@ -61,8 +61,8 @@ if TYPE_CHECKING:
     from coffee_review.config import Settings
     from coffee_review.models.parsed import Dataset
     from coffee_review.pipeline.reports.clean import CleanReport
-    from coffee_review.storage.clean_store import CleanStore
-    from coffee_review.storage.parsed_store import ParsedStore
+    from coffee_review.storage.bronze.parsed_store import ParsedStore
+    from coffee_review.storage.silver.clean_store import CleanStore
 
 logger = logging.getLogger(__name__)
 

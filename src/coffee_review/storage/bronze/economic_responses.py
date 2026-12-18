@@ -1,12 +1,12 @@
-"""The economic layers: saved source responses, and the tidy tables.
+"""The economic-data responses, kept exactly as received: the bronze tier.
 
-- Every response a source answered is kept exactly as received under
-  ``data/raw/fx/openexchangerates/`` and ``data/raw/cpi/bls/<series>/``. Those
-  files are the source of truth.
-- The tidy tables (``data/economic/fx.parquet``, ``cpi.parquet``) are always
-  rebuilt from them, never edited.
+- ``fx/openexchangerates/<YYYY-MM-DD>.json``: one file per day.
+- ``cpi/bls/<series>/<YYYYMMDDTHHMMSSZ>_<start>-<end>.json``: one file per
+  request, named by when it was made (UTC) and the years it asked for.
 
-Only this module knows the paths and formats.
+These files are the source of truth: the silver tables
+(``storage/silver/economic_store.py``) are always rebuilt from them. Files whose
+names don't fit are skipped with a warning.
 """
 
 from __future__ import annotations
@@ -16,16 +16,13 @@ import re
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
-import polars as pl
-
 from coffee_review.models.economic import CpiFile
-from coffee_review.storage.atomic import write_atomically, write_parquet
+from coffee_review.storage.atomic import write_atomically
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from coffee_review.config import Settings
-    from coffee_review.models.economic import EconomicTable
 
 logger = logging.getLogger(__name__)
 
@@ -34,31 +31,17 @@ CPI_NAME = re.compile(r"^(\d{8}T\d{6}Z)_(\d{4})-(\d{4})\.json$")
 STAMP = "%Y%m%dT%H%M%SZ"
 
 
-class EconomicLayerMissingError(Exception):
-    """There's no economic table to read: fx or cpi hasn't been run here yet."""
+def open_economic_responses(settings: Settings) -> EconomicResponseStore:
+    """The saved responses the pipeline uses."""
+    return EconomicResponseStore(settings.data_dir / "raw")
 
 
-def open_economic_store(settings: Settings) -> EconomicStore:
-    """The economic store the pipeline uses."""
-    return EconomicStore(settings.data_dir)
+class EconomicResponseStore:
+    """Saved exchange-rate and CPI responses, under ``folder``."""
 
-
-class EconomicStore:
-    """Saved economic-data responses and the tables built from them.
-
-    Responses live under ``<data_dir>/raw/``, tables under
-    ``<data_dir>/economic/``.
-
-    ``fx/openexchangerates/<YYYY-MM-DD>.json``: one file per day.
-    ``cpi/bls/<series>/<YYYYMMDDTHHMMSSZ>_<start>-<end>.json``: one file per
-    request, named by when it was made (UTC) and the years it asked for.
-    Files whose names don't fit are skipped with a warning.
-    """
-
-    def __init__(self, data_dir: Path) -> None:
-        self._fx = data_dir / "raw" / "fx" / "openexchangerates"
-        self._cpi = data_dir / "raw" / "cpi" / "bls"
-        self._tables = data_dir / "economic"
+    def __init__(self, folder: Path) -> None:
+        self._fx = folder / "fx" / "openexchangerates"
+        self._cpi = folder / "cpi" / "bls"
 
     # --- Exchange rates
 
@@ -129,39 +112,9 @@ class EconomicStore:
         """
         return self._cpi_path(series, file).read_text(encoding="utf-8")
 
-    # --- Tables
-
-    def write_table(self, table: EconomicTable, frame: pl.DataFrame) -> None:
-        """Replace a table, atomically.
-
-        Args:
-            table: Which table.
-            frame: Its new contents.
-        """
-        write_parquet(frame, self._table_path(table))
-
-    def read_table(self, table: EconomicTable) -> pl.DataFrame:
-        """The table as last written.
-
-        Raises:
-            EconomicLayerMissingError: If it hasn't been written yet.
-        """
-        path = self._table_path(table)
-        if not path.exists():
-            msg = f"no economic data at {path}: run fx or cpi first"
-            raise EconomicLayerMissingError(msg)
-        return pl.read_parquet(path)
-
-    def location(self, table: EconomicTable) -> str:
-        """Where ``table`` lives, for messages."""
-        return str(self._table_path(table))
-
     def _cpi_path(self, series: str, file: CpiFile) -> Path:
         stamp = file.fetched_at.astimezone(UTC).strftime(STAMP)
         return self._cpi / series / f"{stamp}_{file.start_year}-{file.end_year}.json"
-
-    def _table_path(self, table: EconomicTable) -> Path:
-        return self._tables / f"{table}.parquet"
 
 
 def _write_text(path: Path, text: str) -> None:

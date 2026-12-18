@@ -9,7 +9,7 @@ decides when to stop, and sums up the run.
 | `CoffeeScraper` | fetch sitemaps and review pages | `clients/coffee_site.py` |
 | the sitemap parser | turn sitemap XML into a list of reviews | `parsers/sitemap.py` |
 | the fetch rules | decide which reviews to fetch, and which are delisted | `transforms/scrape.py` |
-| a `RawStore` | save pages and record what happened | `storage/raw_store.py` |
+| a `RawStore` | save pages and record what happened | `storage/bronze/raw_store.py` |
 
 ## The flow
 

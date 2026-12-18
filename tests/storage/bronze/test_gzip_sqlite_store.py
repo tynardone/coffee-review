@@ -14,7 +14,7 @@ import pytest
 
 from coffee_review.config import Settings
 from coffee_review.models.scrape import SitemapEntry
-from coffee_review.storage.raw_store import (
+from coffee_review.storage.bronze.raw_store import (
     GzipSqliteRawStore,
     ManifestSchemaError,
     RawStore,

@@ -27,8 +27,8 @@ from typing import TYPE_CHECKING, Any
 import duckdb
 import polars as pl
 
-from coffee_review.storage.enriched_store import EnrichedLayerMissingError
-from coffee_review.storage.keywords_store import KeywordsLayerMissingError
+from coffee_review.storage.silver.enriched_store import EnrichedLayerMissingError
+from coffee_review.storage.silver.keywords_store import KeywordsLayerMissingError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

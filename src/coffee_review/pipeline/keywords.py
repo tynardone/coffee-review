@@ -26,8 +26,8 @@ from coffee_review.pipeline.reports.keywords import (
     build_keywords_report,
     render_keywords_report,
 )
-from coffee_review.storage.clean_store import open_clean_store
-from coffee_review.storage.keywords_store import open_keywords_store
+from coffee_review.storage.silver.clean_store import open_clean_store
+from coffee_review.storage.silver.keywords_store import open_keywords_store
 from coffee_review.transforms.keywords import (
     extract_keywords,
     keep_common,
@@ -48,8 +48,8 @@ if TYPE_CHECKING:
 
     from coffee_review.config import Settings
     from coffee_review.pipeline.progress import RunProgress
-    from coffee_review.storage.clean_store import CleanStore
-    from coffee_review.storage.keywords_store import KeywordsStore
+    from coffee_review.storage.silver.clean_store import CleanStore
+    from coffee_review.storage.silver.keywords_store import KeywordsStore
 
 logger = logging.getLogger(__name__)
 

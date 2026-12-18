@@ -9,7 +9,7 @@ import pytest
 
 from coffee_review.config import Settings
 from coffee_review.models.clean import REVIEW_SHEET_COLUMNS
-from coffee_review.storage.clean_store import (
+from coffee_review.storage.silver.clean_store import (
     CleanLayerMissingError,
     ParquetCleanStore,
     UnreadableReviewSheetError,

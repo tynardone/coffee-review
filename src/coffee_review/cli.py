@@ -31,7 +31,7 @@ from coffee_review.pipeline.roasters import (
 )
 from coffee_review.pipeline.scrape import scrape
 from coffee_review.progress_display import RichRunProgress
-from coffee_review.storage.clean_store import UnreadableReviewSheetError
+from coffee_review.storage.silver.clean_store import UnreadableReviewSheetError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

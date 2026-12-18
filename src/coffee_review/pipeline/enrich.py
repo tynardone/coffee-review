@@ -24,9 +24,9 @@ from coffee_review.pipeline.reports.enrich import (
     build_enrich_report,
     render_enrich_report,
 )
-from coffee_review.storage.clean_store import open_clean_store
-from coffee_review.storage.economic_store import open_economic_store
-from coffee_review.storage.enriched_store import open_enriched_store
+from coffee_review.storage.silver.clean_store import open_clean_store
+from coffee_review.storage.silver.economic_store import open_economic_tables
+from coffee_review.storage.silver.enriched_store import open_enriched_store
 from coffee_review.transforms.enrich import convert_prices, fill_cpi_gaps
 
 if TYPE_CHECKING:
@@ -35,9 +35,9 @@ if TYPE_CHECKING:
     from coffee_review.config import Settings
     from coffee_review.models.enriched import EnrichedTable
     from coffee_review.pipeline.reports.enrich import EnrichReport
-    from coffee_review.storage.clean_store import CleanStore
-    from coffee_review.storage.economic_store import EconomicStore
-    from coffee_review.storage.enriched_store import EnrichedStore
+    from coffee_review.storage.silver.clean_store import CleanStore
+    from coffee_review.storage.silver.economic_store import EconomicTableStore
+    from coffee_review.storage.silver.enriched_store import EnrichedStore
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ def enrich(settings: Settings) -> EnrichRunResult:
         try:
             return run_enrich(
                 clean=clean,
-                economic=open_economic_store(settings),
+                economic=open_economic_tables(settings),
                 enriched=enriched,
                 base_year=settings.enrich.base_year,
                 cpi_series=settings.economic.cpi_series,
@@ -83,7 +83,7 @@ def enrich(settings: Settings) -> EnrichRunResult:
 def run_enrich(
     *,
     clean: CleanStore,
-    economic: EconomicStore,
+    economic: EconomicTableStore,
     enriched: EnrichedStore,
     base_year: int,
     cpi_series: str,

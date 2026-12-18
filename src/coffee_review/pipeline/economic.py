@@ -10,8 +10,8 @@ Each stage works the same way:
    its contract, and write it.
 
 So a rerun costs no requests, and a parser fix needs none either.
-``run_fx`` and ``run_cpi`` take their client and store as arguments, so tests
-hand them a client over a fake network and a store in a temp folder; ``fx``
+``run_fx`` and ``run_cpi`` take their client and stores as arguments, so tests
+hand them a client over a fake network and stores in a temp folder; ``fx``
 and ``cpi`` are the composition roots.
 """
 
@@ -38,7 +38,8 @@ from coffee_review.models.economic import (
 )
 from coffee_review.parsers.bls import parse_bls
 from coffee_review.parsers.openexchangerates import parse_openexchangerates
-from coffee_review.storage.economic_store import open_economic_store
+from coffee_review.storage.bronze.economic_responses import open_economic_responses
+from coffee_review.storage.silver.economic_store import open_economic_tables
 from coffee_review.transforms.economic import (
     build_cpi,
     build_fx,
@@ -53,7 +54,8 @@ if TYPE_CHECKING:
 
     from coffee_review.config import Settings
     from coffee_review.models.economic import CpiParsed, FxParsed
-    from coffee_review.storage.economic_store import EconomicStore
+    from coffee_review.storage.bronze.economic_responses import EconomicResponseStore
+    from coffee_review.storage.silver.economic_store import EconomicTableStore
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +162,8 @@ def fx(settings: Settings, *, today: date | None = None) -> EconomicRunResult:
     return asyncio.run(
         run_fx(
             client=client,
-            store=open_economic_store(settings),
+            responses=open_economic_responses(settings),
+            tables=open_economic_tables(settings),
             start=settings.economic.fx_start,
             today=today or datetime.now(UTC).date(),
         )
@@ -168,13 +171,19 @@ def fx(settings: Settings, *, today: date | None = None) -> EconomicRunResult:
 
 
 async def run_fx(
-    *, client: OpenExchangeRatesClient, store: EconomicStore, start: date, today: date
+    *,
+    client: OpenExchangeRatesClient,
+    responses: EconomicResponseStore,
+    tables: EconomicTableStore,
+    start: date,
+    today: date,
 ) -> EconomicRunResult:
     """Fetch the missing days, then rebuild the FX table.
 
     Args:
         client: The OpenExchangeRates client (not yet open).
-        store: Where responses are saved and the table is written.
+        responses: Where responses are saved (bronze).
+        tables: Where the table is written (silver).
         start: The first 1st wanted.
         today: Today's UTC date; a day is fetched once it's over.
 
@@ -185,9 +194,9 @@ async def run_fx(
         EconomicContractError: If the rebuilt table breaks its contract (a bug).
     """
     parsed: dict[date, FxParsed] = {}
-    for day in store.fx_days():
+    for day in responses.fx_days():
         try:
-            parsed[day] = parse_openexchangerates(store.read_fx(day), day)
+            parsed[day] = parse_openexchangerates(responses.read_fx(day), day)
         except EconomicParseError as exc:
             logger.warning(
                 "fx %s: saved file won't parse, fetching again: %s", day, exc
@@ -209,15 +218,15 @@ async def run_fx(
                 if tally.unparsable_answer(str(day), exc):
                     break
                 continue
-            store.save_fx(day, text)
+            responses.save_fx(day, text)
             parsed[day] = response
             tally.saved()
 
     table = validate_economic(build_fx(parsed.values()), "fx")
-    store.write_table("fx", table)
+    tables.write_table("fx", table)
     gaps = [f"{day}" for day in sorted(parsed) if parsed[day].gap]
     already = len(wanted) - len(missing)
-    return _result("fx", tally, already, gaps, table, store)
+    return _result("fx", tally, already, gaps, table, tables)
 
 
 # --- CPI ---------------------------------------------------------------------
@@ -236,7 +245,8 @@ def cpi(settings: Settings, *, now: datetime | None = None) -> EconomicRunResult
     return asyncio.run(
         run_cpi(
             client=BlsClient(settings.bls),
-            store=open_economic_store(settings),
+            responses=open_economic_responses(settings),
+            tables=open_economic_tables(settings),
             series=settings.economic.cpi_series,
             start=settings.economic.cpi_start,
             now=now or datetime.now(UTC),
@@ -247,7 +257,8 @@ def cpi(settings: Settings, *, now: datetime | None = None) -> EconomicRunResult
 async def run_cpi(
     *,
     client: BlsClient,
-    store: EconomicStore,
+    responses: EconomicResponseStore,
+    tables: EconomicTableStore,
     series: str,
     start: date,
     now: datetime,
@@ -256,7 +267,8 @@ async def run_cpi(
 
     Args:
         client: The BLS client (not yet open).
-        store: Where responses are saved and the table is written.
+        responses: Where responses are saved (bronze).
+        tables: Where the table is written (silver).
         series: The BLS series id.
         start: The first month wanted.
         now: The current time (UTC): it names each saved response, and its date
@@ -271,9 +283,9 @@ async def run_cpi(
     now = now.astimezone(UTC)
     today = now.date()
     saved: list[tuple[CpiFile, CpiParsed]] = []
-    for file in store.cpi_files(series):
+    for file in responses.cpi_files(series):
         try:
-            saved.append((file, parse_bls(store.read_cpi(series, file), series)))
+            saved.append((file, parse_bls(responses.read_cpi(series, file), series)))
         except EconomicParseError as exc:
             logger.warning(
                 "cpi %s (%s-%s): saved file won't parse; its years count as"
@@ -312,18 +324,18 @@ async def run_cpi(
             for message in response.messages:
                 logger.warning("cpi %s %s: the source said: %s", series, years, message)
             file = CpiFile(fetched_at=now, start_year=first, end_year=last)
-            store.save_cpi(series, file, text)
+            responses.save_cpi(series, file, text)
             saved.append((file, response))
             tally.saved()
 
     newest_first = [p for _, p in sorted(saved, key=lambda s: s[0].fetched_at)][::-1]
     table = validate_economic(build_cpi(newest_first), "cpi")
-    store.write_table("cpi", table)
+    tables.write_table("cpi", table)
     gaps = sorted(
         {m for p in newest_first for m in p.unavailable} - set(table["month"])
     )
     already = sum(1 for month in wanted if month in known)
-    return _result("cpi", tally, already, [f"{m:%Y-%m}" for m in gaps], table, store)
+    return _result("cpi", tally, already, [f"{m:%Y-%m}" for m in gaps], table, tables)
 
 
 # --- Shared ------------------------------------------------------------------
@@ -335,7 +347,7 @@ def _result(
     already: int,
     gaps: list[str],
     table: pl.DataFrame,
-    store: EconomicStore,
+    tables: EconomicTableStore,
 ) -> EconomicRunResult:
     dates = table[table.columns[0]]
     result = EconomicRunResult(
@@ -349,7 +361,7 @@ def _result(
         rows=table.height,
         first=dates.min() if table.height else None,  # type: ignore[arg-type]
         last=dates.max() if table.height else None,  # type: ignore[arg-type]
-        location=store.location(kind),
+        location=tables.location(kind),
     )
     log = logger.warning if result.outcome == "stopped" else logger.info
     log(result.describe())

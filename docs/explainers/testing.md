@@ -61,7 +61,7 @@ outwards:
 |---|---|---|---|
 | `parsers/`, `transforms/`, `models/` | pure logic | call it with values, compare the output | `tests/transforms/clean/test_scores.py` |
 | `clients/` | HTTP | a fake server plugged into httpx | `tests/clients/test_http.py` |
-| `storage/` | files, SQLite, Parquet | a real store in a temp folder | `tests/storage/test_raw_store_contract.py` |
+| `storage/` | files, SQLite, Parquet | a real store in a temp folder | `tests/storage/bronze/test_raw_store_contract.py` |
 | `pipeline/` | puts the others in order | real logic, fake client and stores | `tests/pipeline/test_scrape.py` |
 | `cli.py` | arguments and exit codes | Typer's test runner, pipeline replaced | `tests/test_cli.py` |
 | the real site | does it still look like we think? | one live request, skipped by default | `tests/test_live_site.py` |
@@ -157,7 +157,7 @@ store and the fake. A parametrized fixture (section 5) hands each test one
 store, then the other:
 
 ```python
-# tests/storage/test_raw_store_contract.py
+# tests/storage/bronze/test_raw_store_contract.py
 @pytest.fixture(params=["gzip_sqlite", "in_memory"])
 def store(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[RawStore]:
     raw_store: RawStore = (

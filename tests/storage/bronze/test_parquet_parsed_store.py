@@ -9,13 +9,13 @@ import pytest
 
 from coffee_review.config import Settings
 from coffee_review.models.parsed import GreenReview, RoastedReview
-from coffee_review.storage.parsed_store import (
+from coffee_review.storage.bronze.parsed_store import (
     ParquetParsedStore,
     ParsedStore,
     open_parsed_store,
 )
 from tests.fakes import InMemoryParsedStore
-from tests.storage.test_parsed_store_contract import green, roasted
+from tests.storage.bronze.test_parsed_store_contract import green, roasted
 
 if TYPE_CHECKING:
     from pathlib import Path

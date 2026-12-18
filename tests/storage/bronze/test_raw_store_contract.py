@@ -14,14 +14,14 @@ from typing import TYPE_CHECKING
 import pytest
 
 from coffee_review.models.scrape import SitemapEntry
-from coffee_review.storage.raw_store import GzipSqliteRawStore, PageNotFoundError
+from coffee_review.storage.bronze.raw_store import GzipSqliteRawStore, PageNotFoundError
 from tests.fakes import InMemoryRawStore
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from coffee_review.storage.raw_store import RawStore
+    from coffee_review.storage.bronze.raw_store import RawStore
 
 T = datetime(2026, 11, 1, 12, tzinfo=UTC)
 LATER = T + timedelta(days=3)

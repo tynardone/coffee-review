@@ -22,8 +22,8 @@ from coffee_review.pipeline.reports.parse import (
     build_parse_report,
     render_report_markdown,
 )
-from coffee_review.storage.parsed_store import open_parsed_store
-from coffee_review.storage.raw_store import PageNotFoundError, open_raw_store
+from coffee_review.storage.bronze.parsed_store import open_parsed_store
+from coffee_review.storage.bronze.raw_store import PageNotFoundError, open_raw_store
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,8 +33,8 @@ if TYPE_CHECKING:
     from coffee_review.models.scrape import ManifestRecord
     from coffee_review.pipeline.progress import RunProgress
     from coffee_review.pipeline.reports.parse import ParseReport
-    from coffee_review.storage.parsed_store import ParsedStore
-    from coffee_review.storage.raw_store import RawStore
+    from coffee_review.storage.bronze.parsed_store import ParsedStore
+    from coffee_review.storage.bronze.raw_store import RawStore
 
 logger = logging.getLogger(__name__)
 

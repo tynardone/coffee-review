@@ -24,16 +24,16 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from coffee_review.models.clean import REVIEW_SHEET_COLUMNS, REVIEW_SHEET_SCHEMA
-from coffee_review.storage.clean_store import open_clean_store
 from coffee_review.storage.roaster_lookups import open_roaster_lookups
+from coffee_review.storage.silver.clean_store import open_clean_store
 from coffee_review.transforms.clean.roasters import roaster_key
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from coffee_review.config import Settings
-    from coffee_review.storage.clean_store import CleanStore
     from coffee_review.storage.roaster_lookups import RoasterLookups, Row
+    from coffee_review.storage.silver.clean_store import CleanStore
     from coffee_review.transforms.clean.roasters import NameMap
 
 _KEY = ("kind", "spelling", "candidate")

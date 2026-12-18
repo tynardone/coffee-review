@@ -21,7 +21,7 @@ import polars as pl
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from coffee_review.storage.clean_store import CleanStore
+    from coffee_review.storage.silver.clean_store import CleanStore
 
 MODEL = "BAAI/bge-small-en-v1.5"
 """A small English sentence model (384 dimensions, about 130 MB)."""

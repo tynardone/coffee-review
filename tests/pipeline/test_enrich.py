@@ -13,9 +13,9 @@ from coffee_review.models.economic import CPI_SCHEMA, FX_SCHEMA
 from coffee_review.models.enriched import validate_enriched
 from coffee_review.pipeline.clean import run_clean
 from coffee_review.pipeline.enrich import MissingCpiSeriesError, run_enrich
-from coffee_review.storage.economic_store import (
+from coffee_review.storage.silver.economic_store import (
     EconomicLayerMissingError,
-    EconomicStore,
+    EconomicTableStore,
 )
 from coffee_review.transforms.enrich import IncompleteBaseYearError
 from tests.fakes import InMemoryCleanStore, InMemoryEnrichedStore
@@ -50,8 +50,8 @@ def cpi_rows(series: str, years: dict[int, float]) -> list[tuple[date, str, floa
 
 def economic_store(
     tmp_path: Path, cpi: list[tuple[date, str, float]] | None = None
-) -> EconomicStore:
-    economic = EconomicStore(tmp_path)
+) -> EconomicTableStore:
+    economic = EconomicTableStore(tmp_path)
     economic.write_table(
         "fx",
         pl.DataFrame([(date(2014, 6, 1), "TWD", 30.0)], schema=FX_SCHEMA, orient="row"),
@@ -65,7 +65,7 @@ def enrich(
     tmp_path: Path,
     *,
     base_year: int = 2025,
-    economic: EconomicStore | None = None,
+    economic: EconomicTableStore | None = None,
 ) -> tuple[InMemoryEnrichedStore, str]:
     enriched = InMemoryEnrichedStore()
     result = run_enrich(
@@ -129,7 +129,7 @@ def test_missing_economic_table_raises(tmp_path: Path) -> None:
     with pytest.raises(EconomicLayerMissingError):
         run_enrich(
             clean=clean_store(),
-            economic=EconomicStore(tmp_path),
+            economic=EconomicTableStore(tmp_path),
             enriched=InMemoryEnrichedStore(),
             base_year=2025,
             cpi_series=SERIES,

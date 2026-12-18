@@ -9,7 +9,7 @@ import spacy
 
 from coffee_review.models.keywords import validate_keywords
 from coffee_review.pipeline.keywords import run_keywords
-from coffee_review.storage.clean_store import CleanLayerMissingError
+from coffee_review.storage.silver.clean_store import CleanLayerMissingError
 from tests.fakes import InMemoryCleanStore, InMemoryKeywordsStore
 from tests.models.test_clean_contract import ROWS, frame
 

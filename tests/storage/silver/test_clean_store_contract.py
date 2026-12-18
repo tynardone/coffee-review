@@ -9,7 +9,7 @@ import polars as pl
 import pytest
 
 from coffee_review.models.clean import LOG_SCHEMA, REVIEW_SHEET_COLUMNS
-from coffee_review.storage.clean_store import ParquetCleanStore
+from coffee_review.storage.silver.clean_store import ParquetCleanStore
 from tests.fakes import InMemoryCleanStore
 from tests.models.test_clean_contract import ROASTED_ROW, frame
 
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from coffee_review.storage.clean_store import CleanStore
+    from coffee_review.storage.silver.clean_store import CleanStore
 
 
 @pytest.fixture(params=["parquet", "in_memory"])

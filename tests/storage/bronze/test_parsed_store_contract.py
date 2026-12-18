@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from coffee_review.models.parsed import GreenReview, ParseIssue, RoastedReview
-from coffee_review.storage.parsed_store import (
+from coffee_review.storage.bronze.parsed_store import (
     ParquetParsedStore,
     ParsedLayerMissingError,
     reviews_frame,
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from coffee_review.storage.parsed_store import ParsedStore
+    from coffee_review.storage.bronze.parsed_store import ParsedStore
 
 URL = "https://www.coffeereview.com/review/{}/"
 

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 
-from coffee_review.storage.enriched_store import (
+from coffee_review.storage.silver.enriched_store import (
     EnrichedLayerMissingError,
     ParquetEnrichedStore,
 )
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from coffee_review.storage.enriched_store import EnrichedStore
+    from coffee_review.storage.silver.enriched_store import EnrichedStore
 
 
 @pytest.fixture(params=["parquet", "in_memory"])

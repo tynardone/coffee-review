@@ -15,8 +15,8 @@ from coffee_review.pipeline.gold import (
     GoldRunResult,
     run_gold,
 )
-from coffee_review.storage.enriched_store import EnrichedLayerMissingError
-from coffee_review.storage.keywords_store import KeywordsLayerMissingError
+from coffee_review.storage.silver.enriched_store import EnrichedLayerMissingError
+from coffee_review.storage.silver.keywords_store import KeywordsLayerMissingError
 from tests.gold_fixture import (
     KEYWORD_FIXTURE_ROWS,
     ROASTED_FIXTURE_ROWS,

@@ -19,7 +19,7 @@ from coffee_review.models.scrape import FetchReason, SitemapEntry
 from coffee_review.pipeline import scrape as scrape_module
 from coffee_review.pipeline.progress import NoProgress
 from coffee_review.pipeline.scrape import run_scrape
-from coffee_review.storage.raw_store import ManifestSchemaError
+from coffee_review.storage.bronze.raw_store import ManifestSchemaError
 from tests.fakes import FakeSite, InMemoryRawStore, Reply, unthrottled_site_settings
 
 if TYPE_CHECKING:

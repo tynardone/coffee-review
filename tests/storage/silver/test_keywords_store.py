@@ -8,7 +8,7 @@ import polars as pl
 import pytest
 
 from coffee_review.models.keywords import keyword_frame
-from coffee_review.storage.keywords_store import (
+from coffee_review.storage.silver.keywords_store import (
     KeywordsLayerMissingError,
     ParquetKeywordsStore,
 )

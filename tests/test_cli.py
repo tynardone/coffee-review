@@ -31,12 +31,12 @@ from coffee_review.pipeline.reports.keywords import build_keywords_report
 from coffee_review.pipeline.reports.parse import build_parse_report
 from coffee_review.pipeline.roasters import ApplyResult, InvalidReviewSheetError
 from coffee_review.progress_display import RichRunProgress
-from coffee_review.storage.clean_store import (
+from coffee_review.storage.bronze.parsed_store import ParsedLayerMissingError
+from coffee_review.storage.bronze.raw_store import ManifestSchemaError
+from coffee_review.storage.silver.clean_store import (
     CleanLayerMissingError,
     UnreadableReviewSheetError,
 )
-from coffee_review.storage.parsed_store import ParsedLayerMissingError
-from coffee_review.storage.raw_store import ManifestSchemaError
 from coffee_review.transforms.enrich import IncompleteBaseYearError
 from coffee_review.transforms.keywords import KEYWORD_SCHEMA
 from tests.models.test_enriched_contract import enriched

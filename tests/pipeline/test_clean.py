@@ -24,7 +24,7 @@ from coffee_review.models.parsed import GreenReview, RoastedReview
 from coffee_review.parsers.review_page import parse_review_page
 from coffee_review.pipeline import clean as clean_module
 from coffee_review.pipeline.clean import UnloggedNullsError, run_clean
-from coffee_review.storage.parsed_store import ParsedLayerMissingError
+from coffee_review.storage.bronze.parsed_store import ParsedLayerMissingError
 from tests.fakes import InMemoryCleanStore, InMemoryParsedStore
 
 if TYPE_CHECKING:

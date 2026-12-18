@@ -16,11 +16,14 @@ from coffee_review.config import CoffeeSiteSettings
 from coffee_review.models.clean import LOG_SCHEMA, REVIEW_SHEET_SCHEMA
 from coffee_review.models.common import require_slug
 from coffee_review.models.scrape import ManifestRecord
-from coffee_review.storage.clean_store import CleanLayerMissingError
-from coffee_review.storage.enriched_store import EnrichedLayerMissingError
-from coffee_review.storage.keywords_store import KeywordsLayerMissingError
-from coffee_review.storage.parsed_store import ParsedLayerMissingError, reviews_frame
-from coffee_review.storage.raw_store import PageNotFoundError
+from coffee_review.storage.bronze.parsed_store import (
+    ParsedLayerMissingError,
+    reviews_frame,
+)
+from coffee_review.storage.bronze.raw_store import PageNotFoundError
+from coffee_review.storage.silver.clean_store import CleanLayerMissingError
+from coffee_review.storage.silver.enriched_store import EnrichedLayerMissingError
+from coffee_review.storage.silver.keywords_store import KeywordsLayerMissingError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Sequence
