@@ -3,8 +3,8 @@
 Every column's meaning is written once, as a ``description`` on the field of
 the model that defines it (``models/scrape.py``, ``models/parsed.py``,
 ``models/clean.py``); types and checks come from the same models and the
-store schemas. A test fails when the file is out of date, so run this after
-changing a model:
+store schemas. The gold tables come from dbt's ``_gold.yml``. A test fails
+when the file is out of date, so run this after changing a model:
 
     uv run python scripts/generate_data_dictionary.py
 """
@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pandera.polars as pa
+import yaml
 
 from coffee_review.config import EnrichSettings
 from coffee_review.models.clean import (
@@ -40,7 +41,9 @@ if TYPE_CHECKING:
 
     from coffee_review.models.enriched import EnrichedTable
 
-OUT = Path(__file__).parent.parent / "docs" / "data-dictionary.md"
+ROOT = Path(__file__).parent.parent
+OUT = ROOT / "docs" / "data-dictionary.md"
+GOLD_YML = ROOT / "dbt" / "models" / "gold" / "_gold.yml"
 DEFAULT_BASE_YEAR = EnrichSettings().base_year
 
 # Columns a store adds that no model field defines.
@@ -258,8 +261,10 @@ def render() -> str:
             " layer, joined to `reviews` by slug). The review text is left out, and"
             " prices have stable names (`price_usd_real`, `price_per_100g_real`,"
             " with the year in `price_reference_year`). Every column is"
-            " described, typed and tested in `dbt/models/gold/_gold.yml`."
+            " described, typed and tested in `dbt/models/gold/_gold.yml`, and"
+            " dbt enforces the types when it builds each table."
         ),
+        *_gold_tables(),
         "## Lookup tables: `src/coffee_review/transforms/lookups/`",
         (
             "Versioned with the code. A table gains a row when the clean report"
@@ -400,6 +405,47 @@ def _rules_table() -> str:
         f"| `{rule}` | {_cell(text)} |" for rule, text in RULE_DESCRIPTIONS.items()
     ]
     return "\n".join(lines)
+
+
+def _gold_tables() -> list[str]:
+    spec = yaml.safe_load(GOLD_YML.read_text(encoding="utf-8"))
+    tables = []
+    for model in spec["models"]:
+        lines = [
+            f"### `{model['name']}`",
+            "",
+            " ".join(model["description"].split()),
+            "",
+            "| Column | Type | Tests | Meaning |",
+            "|---|---|---|---|",
+        ]
+        for column in model["columns"]:
+            tests = ", ".join(_dbt_test(t) for t in column.get("data_tests", []))
+            lines.append(
+                f"| `{column['name']}` | {column['data_type']} | {tests or '–'}"
+                f" | {_cell(' '.join(column['description'].split()))} |"
+            )
+        tables.append("\n".join(lines))
+    return tables
+
+
+def _dbt_test(test: str | dict[str, Any]) -> str:
+    if isinstance(test, str):
+        return test.replace("_", " ")
+    ((name, body),) = test.items()
+    args = (body or {}).get("arguments", {})
+    where = (body or {}).get("config", {}).get("where")
+    if name == "between":
+        if args["max_value"] >= 1_000_000:  # dbt's between needs a ceiling
+            return f"at least {args['min_value']}"
+        return f"{args['min_value']} to {args['max_value']}"
+    if name == "accepted_values":
+        return "one of: " + ", ".join(args["values"])
+    if name == "relationships":
+        table = args["to"].removeprefix("ref('").removesuffix("')")
+        return f"joins to `{table}.{args['field']}`"
+    text = name.replace("_", " ")
+    return f"{text} where {where}" if where else text
 
 
 def _lookup_table(name: str, about: str, columns: dict[str, str]) -> str:

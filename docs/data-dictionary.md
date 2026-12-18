@@ -332,7 +332,106 @@ Key: each (`slug`, `field`, `keyword`) appears once.
 
 ## Gold layer: `data/gold/coffee.duckdb`
 
-Tables for reading, built by dbt from the enriched and keyword layers and written by `gold` (ADR 0012): `reviews` (one row per roasted review), `roasters` (one row per roaster, summarised from `reviews`), `green_reviews` and `review_keywords` (the keyword layer, joined to `reviews` by slug). The review text is left out, and prices have stable names (`price_usd_real`, `price_per_100g_real`, with the year in `price_reference_year`). Every column is described, typed and tested in `dbt/models/gold/_gold.yml`.
+Tables for reading, built by dbt from the enriched and keyword layers and written by `gold` (ADR 0012): `reviews` (one row per roasted review), `roasters` (one row per roaster, summarised from `reviews`), `green_reviews` and `review_keywords` (the keyword layer, joined to `reviews` by slug). The review text is left out, and prices have stable names (`price_usd_real`, `price_per_100g_real`, with the year in `price_reference_year`). Every column is described, typed and tested in `dbt/models/gold/_gold.yml`, and dbt enforces the types when it builds each table.
+
+### `reviews`
+
+One row per roasted-coffee review: every cleaned and enriched column except the review text, with stable price names. The dashboard reads this table.
+
+| Column | Type | Tests | Meaning |
+|---|---|---|---|
+| `slug` | varchar | unique, not null | The review's id, from its URL. |
+| `url` | varchar | – | The review page on coffeereview.com. |
+| `title` | varchar | – | The coffee's name as reviewed. |
+| `roaster` | varchar | – | The roaster |
+| `roaster_city` | varchar | – | The roaster's city. |
+| `roaster_region` | varchar | – | The roaster's state or region. |
+| `roaster_country` | varchar | – | The roaster's country. |
+| `review_month` | date | – | The review's month (the 1st). |
+| `review_year` | integer | – | The review's year. |
+| `rating` | smallint | 0 to 100 | The overall score, out of 100. |
+| `aroma` | float | 0 to 10 | Aroma score, out of 10. |
+| `acidity` | float | 0 to 10 | Acidity (or structure) score, out of 10. |
+| `body` | float | 0 to 10 | Body score, out of 10. |
+| `flavor` | float | 0 to 10 | Flavour score, out of 10. |
+| `aftertaste` | float | 0 to 10 | Aftertaste score, out of 10. |
+| `with_milk` | float | 0 to 10 | With-milk score, out of 10 (espresso reviews only). |
+| `roast_level` | varchar | – | Light to Very Dark. |
+| `agtron_whole` | smallint | – | Agtron reading of the whole beans. |
+| `agtron_ground` | smallint | – | Agtron reading of the ground coffee. |
+| `agtron_swapped` | boolean | – | The two Agtron readings were given the wrong way round and were swapped back. |
+| `agtron_corrected` | boolean | – | An Agtron reading was corrected by a cleaning rule. |
+| `agtron_suspect` | boolean | – | An Agtron reading is out of the plausible range; charts leave it out. |
+| `origin_country` | varchar | – | Where the coffee was grown; Multiple for blends. |
+| `origin_region` | varchar | – | The origin as written below the country. |
+| `origin_growing_region` | varchar | – | A standard growing-region name |
+| `price_amount` | double | – | The price as stated. |
+| `price_currency` | varchar | – | The stated price's currency. |
+| `price_grams` | double | – | The pack size in grams; null when the price isn't by weight. |
+| `price_usd` | double | – | The price in US dollars of the review month. |
+| `price_usd_real` | double | – | The price in US dollars of the reference year. |
+| `price_per_100g_real` | double | not null where price_conversion = 'converted' and price_grams is not null | Price per 100 g in US dollars of the reference year. Null when the price wasn't converted, or isn't by weight (pods, capsules, fluid ounces). |
+| `price_reference_year` | integer | – | The year whose dollars the real prices are in. |
+| `price_cpi_estimated` | boolean | – | The CPI month used was estimated from its neighbours. |
+| `price_conversion` | varchar | not null, one of: no_price, no_review_month, no_fx_rate, no_cpi_month, converted | Why the price was or wasn't converted (converted, no_price, no_review_month, no_fx_rate, no_cpi_month). |
+| `sold_green` | boolean | – | The coffee was also sold as green beans. |
+
+### `green_reviews`
+
+One row per green-coffee review, on the same rules as reviews (no review text, stable price names).
+
+| Column | Type | Tests | Meaning |
+|---|---|---|---|
+| `slug` | varchar | unique, not null | The review's id, from its URL. |
+| `url` | varchar | – | The review page on coffeereview.com. |
+| `title` | varchar | – | The coffee's name as reviewed. |
+| `roaster` | varchar | – | The importer or seller named as the roaster. |
+| `review_month` | date | – | The review's month (the 1st). |
+| `review_year` | integer | – | The review's year. |
+| `rating` | smallint | 0 to 100 | The overall score, out of 100. |
+| `origin_country` | varchar | – | Where the coffee was grown. |
+| `origin_region` | varchar | – | The origin as written below the country. |
+| `origin_growing_region` | varchar | – | A standard growing-region name |
+| `harvest_year` | smallint | – | The harvest year. |
+| `seller` | varchar | – | Who sells the green coffee. |
+| `variety` | varchar | – | The coffee variety. |
+| `lot_size_kg` | double | – | The lot size in kilograms. |
+| `processing_method` | varchar | – | How the coffee was processed. |
+| `price_amount` | double | – | The price as stated. |
+| `price_currency` | varchar | – | The stated price's currency. |
+| `price_grams` | double | – | The pack size in grams; null when the price isn't by weight. |
+| `price_usd` | double | – | The price in US dollars of the review month. |
+| `price_usd_real` | double | – | The price in US dollars of the reference year. |
+| `price_per_100g_real` | double | not null where price_conversion = 'converted' and price_grams is not null | Price per 100 g in US dollars of the reference year. Null when the price wasn't converted, or isn't by weight (pods, capsules, fluid ounces). |
+| `price_reference_year` | integer | – | The year whose dollars the real prices are in. |
+| `price_cpi_estimated` | boolean | – | The CPI month used was estimated from its neighbours. |
+| `price_conversion` | varchar | not null, one of: no_price, no_review_month, no_fx_rate, no_cpi_month, converted | Why the price was or wasn't converted (converted, no_price, no_review_month, no_fx_rate, no_cpi_month). |
+
+### `roasters`
+
+One row per roaster, summarised from reviews: how many reviews, their ratings and prices, and when.
+
+| Column | Type | Tests | Meaning |
+|---|---|---|---|
+| `roaster` | varchar | unique, not null | The roaster, one name per roaster. |
+| `roaster_country` | varchar | – | The roaster's country (the most common one across its reviews). |
+| `reviews` | integer | at least 1 | How many roasted reviews the roaster has. |
+| `mean_rating` | double | – | Mean overall score. |
+| `median_rating` | double | – | Median overall score. |
+| `median_price_per_100g_real` | double | – | Median price per 100 g in reference-year dollars, over converted prices by weight. |
+| `first_review_month` | date | – | The roaster's first review. |
+| `last_review_month` | date | – | The roaster's latest review. |
+
+### `review_keywords`
+
+One row per roasted review, text field and keyword, from `coffee-review keywords` (spaCy). Keywords only: the review text never reaches gold. People's names are left out.
+
+| Column | Type | Tests | Meaning |
+|---|---|---|---|
+| `slug` | varchar | not null, joins to `reviews.slug` | The review (joins to reviews.slug). |
+| `field` | varchar | not null, one of: blind_assessment, notes, bottom_line | The text the keyword came from (blind_assessment is the tasting note). |
+| `keyword` | varchar | not null | Lemmatised, lower-case keyword. |
+| `kind` | varchar | not null, one of: phrase, noun, adjective | How it was found (a noun phrase, a head noun, or an adjective). |
 
 ## Lookup tables: `src/coffee_review/transforms/lookups/`
 
