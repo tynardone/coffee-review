@@ -17,6 +17,7 @@ import polars as pl
 
 from coffee_review.models.clean import LOG_SCHEMA, REVIEW_SHEET_SCHEMA
 from coffee_review.storage.atomic import write_atomically, write_parquet
+from coffee_review.storage.layers import layer_dir
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -104,7 +105,7 @@ class UnreadableReviewSheetError(Exception):
 
 def open_clean_store(settings: Settings) -> CleanStore:
     """The clean store the pipeline uses."""
-    return ParquetCleanStore(settings.data_dir / "clean")
+    return ParquetCleanStore(layer_dir(settings.data_dir, "clean"))
 
 
 class ParquetCleanStore(CleanStore):

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from coffee_review.storage.atomic import write_parquet
+from coffee_review.storage.layers import layer_dir
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,7 +26,7 @@ class EconomicLayerMissingError(Exception):
 
 def open_economic_tables(settings: Settings) -> EconomicTableStore:
     """The economic tables the pipeline uses."""
-    return EconomicTableStore(settings.data_dir / "economic")
+    return EconomicTableStore(layer_dir(settings.data_dir, "economic"))
 
 
 class EconomicTableStore:

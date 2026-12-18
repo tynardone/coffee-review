@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from coffee_review.models.economic import CpiFile
 from coffee_review.storage.atomic import write_atomically
+from coffee_review.storage.layers import layer_dir
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,7 +34,7 @@ STAMP = "%Y%m%dT%H%M%SZ"
 
 def open_economic_responses(settings: Settings) -> EconomicResponseStore:
     """The saved responses the pipeline uses."""
-    return EconomicResponseStore(settings.data_dir / "raw")
+    return EconomicResponseStore(layer_dir(settings.data_dir, "raw"))
 
 
 class EconomicResponseStore:

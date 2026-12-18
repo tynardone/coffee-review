@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Protocol, override
 import polars as pl
 
 from coffee_review.storage.atomic import write_atomically, write_parquet
+from coffee_review.storage.layers import layer_dir
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -55,7 +56,7 @@ class EnrichedStore(Protocol):
 
 def open_enriched_store(settings: Settings) -> EnrichedStore:
     """The enriched store the pipeline uses."""
-    return ParquetEnrichedStore(settings.data_dir / "enriched")
+    return ParquetEnrichedStore(layer_dir(settings.data_dir, "enriched"))
 
 
 class ParquetEnrichedStore(EnrichedStore):

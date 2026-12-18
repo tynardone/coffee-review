@@ -70,7 +70,7 @@ def test_open_clean_store_uses_data_dir(tmp_path: Path) -> None:
     store = open_clean_store(Settings(_env_file=None, data_dir=tmp_path))
     store.write(frame("roasted"), frame("green"), frame("log"), "")
 
-    assert (tmp_path / "clean" / "report.md").exists()
+    assert (tmp_path / "silver" / "clean" / "report.md").exists()
 
 
 def test_sheet_read_by_column_name(tmp_path: Path) -> None:

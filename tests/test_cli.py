@@ -220,7 +220,9 @@ class ParseSpy:
             raise self.error
         report = build_parse_report([], [], pages=0, skipped=0)
         return ParseRunResult(
-            report=report, elapsed_seconds=1.0, report_location="data/parsed/report.md"
+            report=report,
+            elapsed_seconds=1.0,
+            report_location="data/bronze/parsed/report.md",
         )
 
 
@@ -244,7 +246,7 @@ def test_parse_command_exit_code_and_progress(parse_spy: ParseSpy) -> None:
 def test_parse_command_prints_report_location(parse_spy: ParseSpy) -> None:
     result = runner.invoke(app, ["parse"])
 
-    assert "report: data/parsed/report.md" in result.output
+    assert "report: data/bronze/parsed/report.md" in result.output
 
 
 def test_parse_command_error_exits_1(parse_spy: ParseSpy) -> None:
@@ -275,7 +277,9 @@ class CleanSpy:
             empty,
         )
         return CleanRunResult(
-            report=report, elapsed_seconds=1.0, report_location="data/clean/report.md"
+            report=report,
+            elapsed_seconds=1.0,
+            report_location="data/silver/clean/report.md",
         )
 
 
@@ -291,7 +295,7 @@ def test_clean_success_prints_report(clean_spy: CleanSpy) -> None:
     result = runner.invoke(app, ["clean"])
 
     assert result.exit_code == 0
-    assert "report: data/clean/report.md" in result.output
+    assert "report: data/silver/clean/report.md" in result.output
     assert len(clean_spy.calls) == 1
 
 
@@ -340,7 +344,7 @@ def test_error_shown_once(
 @pytest.mark.parametrize(
     ("error", "code", "text"),
     [
-        (None, 0, "report: data/enriched/report.md"),
+        (None, 0, "report: data/silver/enriched/report.md"),
         (
             IncompleteBaseYearError("CPI for 2026 is missing 2026-11, 2026-12"),
             1,
@@ -364,7 +368,7 @@ def test_enrich_reports_and_fails_cleanly(
         return EnrichRunResult(
             report=report,
             elapsed_seconds=0.1,
-            report_location="data/enriched/report.md",
+            report_location="data/silver/enriched/report.md",
         )
 
     monkeypatch.setattr(cli, "enrich", fake_enrich)
@@ -382,7 +386,7 @@ def test_enrich_reports_and_fails_cleanly(
 @pytest.mark.parametrize(
     ("error", "code", "text"),
     [
-        (None, 0, "report: data/keywords/report.md"),
+        (None, 0, "report: data/silver/keywords/report.md"),
         (
             CleanLayerMissingError("no clean data at data/clean: run clean first"),
             1,
@@ -401,7 +405,7 @@ def test_keywords_reports_and_fails_cleanly(
         return KeywordsRunResult(
             report=build_keywords_report(found, reviews=0, min_reviews=20),
             elapsed_seconds=0.1,
-            report_location="data/keywords/report.md",
+            report_location="data/silver/keywords/report.md",
         )
 
     monkeypatch.setattr(cli, "keywords", fake_keywords)
@@ -465,7 +469,7 @@ def economic_result(kind: str, outcome: str) -> EconomicRunResult:
         rows=1,
         first=None,
         last=None,
-        location="data/economic/fx.parquet",
+        location="data/silver/economic/fx.parquet",
     )
 
 
@@ -554,7 +558,9 @@ def test_roasters_apply_error_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_roasters_apply_unreadable_sheet_exits_1(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    error = UnreadableReviewSheetError("data/clean/roaster_review.csv isn't UTF-8")
+    error = UnreadableReviewSheetError(
+        "data/silver/clean/roaster_review.csv isn't UTF-8"
+    )
     monkeypatch.setattr(cli, "apply_roaster_review", ApplySpy(error))
 
     result = runner.invoke(app, ["roasters", "apply"])

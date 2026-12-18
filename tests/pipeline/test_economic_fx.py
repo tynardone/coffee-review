@@ -189,7 +189,7 @@ def result(**changes: object) -> EconomicRunResult:
         "rows": 34170,
         "first": date(2010, 1, 1),
         "last": date(2026, 11, 1),
-        "location": "data/economic/fx.parquet",
+        "location": "data/silver/economic/fx.parquet",
     }
     return EconomicRunResult(**(fields | changes))  # type: ignore[arg-type]
 

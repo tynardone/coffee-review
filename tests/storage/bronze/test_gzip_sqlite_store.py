@@ -100,8 +100,8 @@ def test_open_raw_store_uses_data_dir(tmp_path: Path) -> None:
     store.save_page(ENTRY, "<html/>", T, lookback=False)
     store.close()
 
-    assert (tmp_path / "raw" / "reviews" / "x.html.gz").exists()
-    assert (tmp_path / "raw" / "manifest.sqlite").exists()
+    assert (tmp_path / "bronze" / "raw" / "reviews" / "x.html.gz").exists()
+    assert (tmp_path / "bronze" / "raw" / "manifest.sqlite").exists()
 
 
 def test_failed_temp_write_leaves_no_temp_file(

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Protocol, override
 
 from coffee_review.models.common import require_slug
 from coffee_review.models.scrape import ManifestRecord
+from coffee_review.storage.layers import layer_dir
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -102,7 +103,7 @@ class RawStore(Protocol):
 
 def open_raw_store(settings: Settings) -> RawStore:
     """The raw store the pipeline uses."""
-    return GzipSqliteRawStore(settings.data_dir / "raw")
+    return GzipSqliteRawStore(layer_dir(settings.data_dir, "raw"))
 
 
 SCHEMA_VERSION = 1

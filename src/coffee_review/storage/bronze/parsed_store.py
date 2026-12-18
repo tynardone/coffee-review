@@ -17,6 +17,7 @@ import polars as pl
 
 from coffee_review.models.parsed import GreenReview, ParseIssue, RoastedReview
 from coffee_review.storage.atomic import write_atomically, write_parquet
+from coffee_review.storage.layers import layer_dir
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -82,7 +83,7 @@ class ParsedLayerMissingError(Exception):
 
 def open_parsed_store(settings: Settings) -> ParsedStore:
     """The parsed store the pipeline uses."""
-    return ParquetParsedStore(settings.data_dir / "parsed")
+    return ParquetParsedStore(layer_dir(settings.data_dir, "parsed"))
 
 
 _MODELS: dict[Dataset, type[RoastedReview | GreenReview]] = {

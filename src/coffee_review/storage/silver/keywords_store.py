@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Protocol, override
 import polars as pl
 
 from coffee_review.storage.atomic import write_atomically, write_parquet
+from coffee_review.storage.layers import layer_dir
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,7 +51,7 @@ class KeywordsStore(Protocol):
 
 def open_keywords_store(settings: Settings) -> KeywordsStore:
     """The keyword store the pipeline uses."""
-    return ParquetKeywordsStore(settings.data_dir / "keywords")
+    return ParquetKeywordsStore(layer_dir(settings.data_dir, "keywords"))
 
 
 class ParquetKeywordsStore(KeywordsStore):

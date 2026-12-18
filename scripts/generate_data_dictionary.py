@@ -34,7 +34,7 @@ from coffee_review.models.enriched import enriched_schema
 from coffee_review.models.keywords import KEYWORDS_SCHEMA
 from coffee_review.models.parsed import GreenReview, ParseIssue, RoastedReview
 from coffee_review.models.scrape import ManifestRecord
-from coffee_review.storage.parsed_store import reviews_frame
+from coffee_review.storage.bronze.parsed_store import reviews_frame
 
 if TYPE_CHECKING:
     from pydantic import BaseModel

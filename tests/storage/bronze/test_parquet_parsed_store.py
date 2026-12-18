@@ -110,4 +110,4 @@ def test_open_parsed_store_uses_data_dir(tmp_path: Path) -> None:
     store = open_parsed_store(Settings(_env_file=None, data_dir=tmp_path))
     store.write([], [], "")
 
-    assert (tmp_path / "parsed" / "report.md").exists()
+    assert (tmp_path / "bronze" / "parsed" / "report.md").exists()

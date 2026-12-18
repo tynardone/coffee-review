@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 import duckdb
 import polars as pl
 
+from coffee_review.storage.layers import layer_dir
 from coffee_review.storage.silver.enriched_store import EnrichedLayerMissingError
 from coffee_review.storage.silver.keywords_store import KeywordsLayerMissingError
 
@@ -82,11 +83,30 @@ class GoldRunResult:
 
 def gold(settings: Settings) -> GoldRunResult:
     """Build the gold tables from the project's data folder."""
+    paths = gold_paths(settings)
     return run_gold(
-        enriched_dir=settings.data_dir / "enriched",
-        keywords_dir=settings.data_dir / "keywords",
-        gold_path=settings.data_dir / "gold" / "coffee.duckdb",
+        enriched_dir=paths.enriched_dir,
+        keywords_dir=paths.keywords_dir,
+        gold_path=paths.gold_path,
         base_year=settings.enrich.base_year,
+    )
+
+
+@dataclass(frozen=True)
+class GoldPaths:
+    """What gold reads (the silver tables) and where it writes."""
+
+    enriched_dir: Path
+    keywords_dir: Path
+    gold_path: Path
+
+
+def gold_paths(settings: Settings) -> GoldPaths:
+    """Gold's paths in the project's data folder."""
+    return GoldPaths(
+        enriched_dir=layer_dir(settings.data_dir, "enriched"),
+        keywords_dir=layer_dir(settings.data_dir, "keywords"),
+        gold_path=layer_dir(settings.data_dir, "gold") / "coffee.duckdb",
     )
 
 
