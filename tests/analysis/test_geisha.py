@@ -492,3 +492,9 @@ def test_findings_with_a_missing_group() -> None:
     assert set(found.groups["group"]) == {GROUPS[0], OTHER}
     assert set(found.cup["group"]) == {GROUPS[0], OTHER}
     assert set(found.pooled["group"]) == {"All"}
+
+
+def test_findings_none_when_too_few_priced_reviews() -> None:
+    """CI's synthetic gold: a handful of reviews, fewer than the model's columns."""
+    table = planted_geishas(stepped, rows=40, geisha_rate=0.5)
+    assert geisha_from_table(table) is None

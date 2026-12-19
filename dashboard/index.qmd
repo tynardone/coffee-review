@@ -137,10 +137,12 @@ Markdown(
 import plotly.graph_objects as go
 
 from coffee_review.analysis.findings import price_findings
+from coffee_review.analysis.geisha import GROUPS, geisha_findings
 from coffee_review.analysis.value_map import extremes, origin_label, value_map
 
 findings = price_findings(con)
 value = value_map(con)
+geisha = geisha_findings(con)
 THIN = "Not enough priced reviews to fit the models."
 FINDINGS_URL = "https://github.com/tynardone/coffee-review/blob/main/docs/findings"
 ```
@@ -285,6 +287,7 @@ Markdown(
     f"- [What carries a price premium]({FINDINGS_URL}/price-premiums.md):"
     " origins, features, and why the tasting words add nothing on top\n"
     f"- [Which coffees cost more, or less, than typical]({FINDINGS_URL}/value-map.md)\n"
+    f"- [What the Geisha name still buys]({FINDINGS_URL}/geisha-premium.md)\n"
     f"- [Flavour families in tasting notes]({FINDINGS_URL}/flavour-families.md)\n\n"
     "These are associations in one reviewer's selection of coffees, not"
     " causes, and not the whole market."
@@ -387,6 +390,98 @@ Markdown(
     " 100 g in US dollars, adjusted for inflation. The five furthest above"
     " and below are shown; the dearest are rare lots, and the cheapest"
     " include instant coffee and cold brew priced per can."
+)
+```
+
+## Row
+
+```{python}
+#| title: What the Geisha name buys, by period (premium over a like-for-like non-Geisha)
+def geisha_chart(geisha):  # noqa: ANN001, ANN201 (plotly figures are untyped)
+    def middle(label: str) -> float:
+        first = int(label[:4])
+        return (first + first // 100 * 100 + int(label[-2:])) / 2
+
+    frames = [geisha.pooled, *(geisha.groups.filter(pl.col("group") == g) for g in GROUPS)]
+    figure = go.Figure()
+    for rows in frames:
+        if rows.height == 0:
+            continue
+        name = rows["group"][0]
+        figure.add_trace(
+            go.Scatter(
+                x=[middle(label) for label in rows["period"]],
+                y=rows["premium"],
+                text=rows["period"],
+                mode="lines+markers",
+                name="All Geishas" if name == "All" else name,
+                line={"dash": "dot"} if name == "All" else {},
+                error_y={
+                    "type": "data",
+                    "symmetric": False,
+                    "array": (rows["high"] - rows["premium"]).to_list(),
+                    "arrayminus": (rows["premium"] - rows["low"]).to_list(),
+                },
+                hovertemplate="%{text}: %{y:+.0%}<extra></extra>",
+            )
+        )
+    figure.add_hline(y=0, line_dash="dot")
+    figure.update_layout(
+        xaxis_title="Period (midpoint)", yaxis_tickformat="+.0%"
+    )
+    return style(figure)
+
+
+Markdown(THIN) if geisha is None else geisha_chart(geisha)
+```
+
+## Row {.tabset}
+
+```{python}
+#| title: Price premium beside the cup premium
+def geisha_table(geisha) -> Markdown:  # noqa: ANN001
+    shown = geisha.groups.join(
+        geisha.cup.select("group", "period", "points_gap", "pct_gap"),
+        on=["group", "period"],
+        how="left",
+    ).with_columns(
+        premium=pl.col("premium").map_elements(
+            lambda v: f"{v:+.0%}", return_dtype=pl.String
+        ),
+        points=pl.col("points_gap").map_elements(
+            lambda v: f"{v:+.1f}", return_dtype=pl.String
+        ),
+        percentile=pl.col("pct_gap").map_elements(
+            lambda v: f"{v:+.0f}", return_dtype=pl.String
+        ),
+    )
+    return table(
+        shown,
+        {
+            "group": "Kind of Geisha",
+            "period": "Period",
+            "flagged": "Geishas",
+            "premium": "Price premium",
+            "points": "Cup gap (points)",
+            "percentile": "Cup gap (percentile)",
+        },
+    )
+
+
+Markdown(THIN) if geisha is None else geisha_table(geisha)
+```
+
+```{python}
+#| title: About the Geisha premium
+Markdown(
+    "A Geisha is a coffee whose title or notes name the variety (Geisha or"
+    " Gesha). Its premium compares it with a like-for-like coffee: same year,"
+    " origin, roaster country, bag size, process, roast and rating, so the"
+    " price premium is what the score doesn't explain. The cup gap is how"
+    " much higher Geishas score than like-for-like coffees, in points and as"
+    " a percentile within the year (the rating scale drifted). A kind's"
+    " period with fewer than 15 Geishas merges with the next. Ranges are 95%"
+    " intervals."
 )
 ```
 

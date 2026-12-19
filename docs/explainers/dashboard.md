@@ -48,6 +48,12 @@ Two files in `dashboard/`:
     and tabs listing the five coffees furthest above and below typical for
     their rating and for their origin (titles go through the escaping
     `table` helper).
+    Its Geisha row calls
+    [`coffee_review.analysis.geisha.geisha_findings`](../../src/coffee_review/analysis/geisha.py):
+    the Geisha premium by period for all Geishas and for each kind (Panama;
+    grown elsewhere and roasted in Taiwan; roasted elsewhere), and a table
+    of each kind's price premium beside its cup premium. It shows the
+    "not enough" note when there are no Geishas to fit.
   - The **Find a coffee** page is different: its filtering runs in the
     reader's browser. A Python cell passes the finder's rows (names, scores
     and prices, never review text) to the page the way Quarto's `ojs_define`

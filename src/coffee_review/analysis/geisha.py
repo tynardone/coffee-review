@@ -23,6 +23,7 @@ import numpy as np
 import polars as pl
 import statsmodels.api as sm
 
+from coffee_review.analysis.findings import MIN_PRICED
 from coffee_review.analysis.price_robustness import PACK_EDGES, pack_bands
 from coffee_review.analysis.price_stats import (
     Fit,
@@ -694,8 +695,12 @@ class GeishaFindings:
 
 
 def geisha_from_table(table: pl.DataFrame) -> GeishaFindings | None:
-    """The findings from a ``model_table``, or None when they can't be fitted."""
-    if table.height == 0:
+    """The findings from a ``model_table``, or None when they can't be fitted.
+
+    Like the other Findings cards, fewer than ``MIN_PRICED`` priced reviews
+    is too few to fit (CI's synthetic gold has a handful).
+    """
+    if table.height < MIN_PRICED:
         return None
     grouped = with_groups(table)
     if not cells(grouped):
