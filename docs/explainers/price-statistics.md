@@ -127,6 +127,34 @@ already real. A coffee's distance from typical is `price / typical − 1`.
 The fits are in `value_map.py`, tested in `tests/analysis/test_value_map.py`
 on coffees priced exactly by origin, rating and pack.
 
+## Geisha premium over time
+
+`notebooks/geisha_premium.py` asks what the Geisha name still buys, in price
+and in the cup ([findings](../findings/geisha-premium.md)). It is model M
+with the Geisha flag taken out of the controls and one indicator per
+*cell* added: a kind of Geisha (Panama; grown elsewhere and roasted in
+Taiwan; grown elsewhere and roasted elsewhere) in a period (2010–15,
+2016–19, 2020–22, 2023–26; later years join the last). A cell with fewer
+than 15 Geishas merges with the next period.
+
+- **Mix or fading:** each period's pooled premium is
+  `exp(Σ share × b) − 1` over the kinds; holding 2010–15's shares gives the
+  fixed-mix premium. The change since 2010–15 splits exactly into *within
+  kinds* (fixed-mix − first) and *mix* (observed − fixed-mix). Intervals
+  come from 500 resamples of whole roasters.
+- **The cup:** the rating's percentile within its year, on year, origin,
+  roaster country, roast and the other flags, plus the cells. Percentiles,
+  because the rating scale drifted.
+- **Specifications:** without rating, rating curve and pack bands, within
+  roaster, median regression, Panama against Central America, without the
+  Ethiopian "Gesha" coffees.
+- **Other novelties:** the same pooled model for the anaerobic and
+  experimental flags.
+
+The fits are in `geisha.py`, tested in `tests/analysis/test_geisha.py` on
+planted coffees whose premiums, mixes and score gaps are known: a pure mix
+shift must come out as all mix, a pure fade as all within.
+
 ## Privacy
 
 The notebook and the findings show keywords, aggregates, titles and roaster
