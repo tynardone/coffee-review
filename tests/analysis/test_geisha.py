@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
+import math
+from typing import TYPE_CHECKING
+
+import numpy as np
 import polars as pl
 import pytest
 
+from coffee_review.analysis.flags import FLAGS
 from coffee_review.analysis.geisha import (
     GROUPS,
     MIN_CELL,
     PERIODS,
     Cell,
     cells,
+    period_premiums,
+    trend,
     with_groups,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
 
 LABELS = [period.label for period in PERIODS]
 TAIWAN, OTHER = GROUPS[1], GROUPS[2]
@@ -151,3 +161,165 @@ def test_pooled_cells_ignore_groups() -> None:
     assert [(cell.group, cell.label, cell.flagged) for cell in found] == [
         ("All", label, 20) for label in LABELS
     ]
+
+
+PREMIUM_COLUMNS = ["group", "period", "flagged", "premium", "low", "high"]
+ORIGIN_EFFECTS = {"Panama": 0.4, "Colombia": 0.0, "Kenya": 0.2, "Ethiopia": -0.1}
+
+
+def period_of(year: int) -> str:
+    return next(p.label for p in PERIODS if p.first <= year <= p.last)
+
+
+def group_of(origin: str, roaster_country: str) -> str:
+    if origin == "Panama":
+        return GROUPS[0]
+    return TAIWAN if roaster_country == "Taiwan" else OTHER
+
+
+def planted_geishas(
+    effect: Callable[[str, int], float],
+    *,
+    rows: int = 6000,
+    seed: int = 0,
+    panama_share: float | Callable[[int], float] = 0.15,
+    geisha_rate: float = 0.2,
+    rating_bump: Mapping[str, float] | None = None,
+    origins: tuple[str, ...] = ("Colombia", "Kenya"),
+    noise: float = 0.02,
+) -> pl.DataFrame:
+    """A model table with a known Geisha log premium ``effect(group, year)``.
+
+    Roasters 0-9 of 40 are Taiwanese. ``panama_share`` may depend on the year.
+    ``rating_bump[group]`` points are added to that group's Geishas' ratings;
+    rating raises log price by 0.03 a point.
+    """
+    rng = np.random.default_rng(seed)
+    year = rng.integers(2010, 2027, size=rows)
+    share = (
+        np.array([panama_share(int(y)) for y in year])
+        if callable(panama_share)
+        else np.full(rows, panama_share)
+    )
+    panama = rng.uniform(size=rows) < share
+    origin = np.where(panama, "Panama", rng.choice(list(origins), size=rows))
+    roaster = rng.integers(0, 40, size=rows)
+    country = np.where(roaster < 10, "Taiwan", "United States")
+    geisha = (rng.uniform(size=rows) < geisha_rate).astype(float)
+    groups = [group_of(o, c) for o, c in zip(origin, country, strict=True)]
+    bump = rating_bump or {}
+    rating = rng.uniform(85, 96, size=rows) + geisha * np.array(
+        [bump.get(g, 0.0) for g in groups]
+    )
+    log_price = (
+        np.array([ORIGIN_EFFECTS[o] for o in origin])
+        + 0.02 * (year - 2010)
+        + 0.03 * (rating - 90)
+        + geisha
+        * np.array([effect(g, int(y)) for g, y in zip(groups, year, strict=True)])
+        + rng.normal(0, noise, size=rows)
+    )
+    frame = pl.DataFrame(
+        {
+            "slug": [f"s{i}" for i in range(rows)],
+            "roaster": [f"R{r}" for r in roaster],
+            "year": year,
+            "price_currency": "USD",
+            "log_price": log_price,
+            "origin": origin,
+            "roaster_country": country,
+            "roast": rng.choice(["Light", "Medium"], size=rows),
+            "log_grams": np.log(rng.uniform(100, 500, size=rows)),
+            "sample": 0.0,
+            "rating": rating,
+        }
+    )
+    return frame.with_columns(
+        *(pl.lit(0.0).alias(flag) for flag in FLAGS if flag != "geisha"),
+        geisha=pl.Series(geisha),
+    )
+
+
+BY_GROUP = {GROUPS[0]: 0.8, TAIWAN: 0.1, OTHER: 0.3}
+STEPS = {"2010–15": 0.0, "2016–19": -0.1, "2020–22": -0.2, "2023–26": -0.3}
+
+
+def stepped(group: str, year: int) -> float:
+    return BY_GROUP[group] + STEPS[period_of(year)]
+
+
+def test_premiums_recover_planted_effects() -> None:
+    out = period_premiums(with_groups(planted_geishas(stepped)))
+    assert out.columns == PREMIUM_COLUMNS
+    assert out.height == 12
+    for row in out.iter_rows(named=True):
+        truth = BY_GROUP[row["group"]] + STEPS[row["period"]]
+        assert row["premium"] == pytest.approx(math.exp(truth) - 1, abs=0.03)
+        assert row["low"] < row["premium"] < row["high"]
+
+
+def test_premiums_come_in_group_then_period_order() -> None:
+    out = period_premiums(with_groups(planted_geishas(stepped)))
+    expected = [(group, label) for group in GROUPS for label in LABELS]
+    assert list(zip(out["group"], out["period"], strict=True)) == expected
+
+
+def test_pooled_premium_has_group_all() -> None:
+    out = period_premiums(
+        with_groups(planted_geishas(lambda _g, _y: 0.5)), by_group=False
+    )
+    assert set(out["group"]) == {"All"}
+    assert out["premium"].to_list() == pytest.approx([math.exp(0.5) - 1] * 4, abs=0.03)
+
+
+def test_no_flagged_coffees_gives_an_empty_frame() -> None:
+    out = period_premiums(with_groups(planted_geishas(stepped)), "anaerobic")
+    assert out.height == 0
+    assert out.columns == PREMIUM_COLUMNS
+
+
+def test_within_roaster_cell_with_single_variety_roasters_is_nan() -> None:
+    table = with_groups(planted_geishas(stepped))
+    # Panama's 2010–15 Geishas move to roasters that sell nothing else.
+    alone = (
+        (pl.col("group") == GROUPS[0])
+        & (pl.col("period") == "2010–15")
+        & (pl.col("geisha") == 1)
+    )
+    table = table.with_columns(
+        roaster=pl.when(alone)
+        .then(pl.lit("Solo ") + pl.col("slug"))
+        .otherwise(pl.col("roaster"))
+    )
+    out = period_premiums(table, roaster_effects=True)
+    lonely = out.filter(
+        (pl.col("group") == GROUPS[0]) & (pl.col("period") == "2010–15")
+    )
+    assert math.isnan(lonely["premium"][0])
+    assert out.filter(pl.col("premium").is_nan()).height == 1
+
+
+def test_within_roaster_recovers_planted_effects() -> None:
+    out = period_premiums(with_groups(planted_geishas(stepped)), roaster_effects=True)
+    for row in out.iter_rows(named=True):
+        truth = BY_GROUP[row["group"]] + STEPS[row["period"]]
+        assert row["premium"] == pytest.approx(math.exp(truth) - 1, abs=0.03)
+
+
+def test_median_recovers_planted_effects() -> None:
+    out = period_premiums(with_groups(planted_geishas(stepped)), median=True)
+    for row in out.iter_rows(named=True):
+        truth = BY_GROUP[row["group"]] + STEPS[row["period"]]
+        assert row["premium"] == pytest.approx(math.exp(truth) - 1, abs=0.03)
+        assert row["low"] < row["premium"] < row["high"]
+
+
+def test_trend_recovers_a_planted_slope() -> None:
+    table = with_groups(
+        planted_geishas(lambda _g, year: 0.5 - 0.2 * (year - 2018) / 10)
+    )
+    found = trend(table)
+    assert found["premium"] == pytest.approx(math.exp(0.5) - 1, abs=0.03)
+    assert found["per_decade"] == pytest.approx(math.exp(-0.2) - 1, abs=0.03)
+    assert found["per_decade_low"] < found["per_decade"] < found["per_decade_high"]
+    assert found["low"] < found["premium"] < found["high"]
