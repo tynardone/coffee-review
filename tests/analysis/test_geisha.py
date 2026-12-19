@@ -16,6 +16,8 @@ from coffee_review.analysis.geisha import (
     PERIODS,
     Cell,
     cells,
+    mix_decomposition,
+    mix_shares,
     period_premiums,
     trend,
     with_groups,
@@ -323,3 +325,79 @@ def test_trend_recovers_a_planted_slope() -> None:
     assert found["per_decade"] == pytest.approx(math.exp(-0.2) - 1, abs=0.03)
     assert found["per_decade_low"] < found["per_decade"] < found["per_decade_high"]
     assert found["low"] < found["premium"] < found["high"]
+
+
+PARTS = ("observed", "fixed_mix", "change", "within", "mix")
+
+
+def falling_panama(year: int) -> float:
+    """Panama's share of coffees (and so of Geishas): 0.7 early, 0.15 late."""
+    return {"2010–15": 0.7, "2016–19": 0.5, "2020–22": 0.3, "2023–26": 0.15}[
+        period_of(year)
+    ]
+
+
+def test_mix_shares_sum_to_one_per_period() -> None:
+    out = mix_shares(with_groups(planted_geishas(stepped)))
+    assert out.columns == ["period", "group", "flagged", "share"]
+    sums = out.group_by("period").agg(pl.col("share").sum())
+    assert sums["share"].to_list() == pytest.approx([1.0] * 4)
+    assert out.height == 12
+
+
+def test_mix_shares_follow_the_planted_mix() -> None:
+    out = mix_shares(with_groups(planted_geishas(stepped, panama_share=falling_panama)))
+    panama = out.filter(pl.col("group") == GROUPS[0]).sort("period")
+    assert panama["share"].to_list() == pytest.approx([0.7, 0.5, 0.3, 0.15], abs=0.06)
+
+
+def test_parts_add_up_to_the_change() -> None:
+    out = mix_decomposition(with_groups(planted_geishas(stepped)), draws=50)
+    assert out["period"].to_list() == LABELS
+    for part in PARTS:
+        assert {part, f"{part}_low", f"{part}_high"} <= set(out.columns)
+    for row in out.iter_rows(named=True):
+        assert row["within"] + row["mix"] == pytest.approx(row["change"], abs=1e-12)
+    first = out.row(0, named=True)
+    assert (first["change"], first["within"], first["mix"]) == (0.0, 0.0, 0.0)
+    assert first["observed"] == first["fixed_mix"]
+
+
+def test_a_pure_mix_shift_is_all_mix() -> None:
+    flat = {GROUPS[0]: 1.0, TAIWAN: 0.3, OTHER: 0.3}
+    table = with_groups(
+        planted_geishas(lambda group, _y: flat[group], panama_share=falling_panama)
+    )
+    last = mix_decomposition(table, draws=50).row(-1, named=True)
+    assert abs(last["within"]) < 0.05
+    assert last["mix"] < -0.5
+    assert last["observed"] < last["fixed_mix"]
+
+
+def test_a_pure_fade_is_all_within() -> None:
+    last = mix_decomposition(with_groups(planted_geishas(stepped)), draws=50).row(
+        -1, named=True
+    )
+    assert abs(last["mix"]) < 0.05
+    assert last["within"] < -0.2
+
+
+def test_bootstrap_skips_draws_with_an_empty_cell() -> None:
+    table = with_groups(planted_geishas(stepped))
+    early_panama = (
+        (pl.col("group") == GROUPS[0])
+        & (pl.col("period") == "2010–15")
+        & (pl.col("geisha") == 1)
+    )
+    kept = table.filter(early_panama).head(MIN_CELL)["slug"]
+    table = table.filter(
+        ~early_panama | pl.col("slug").is_in(kept.implode())
+    ).with_columns(
+        roaster=pl.when(pl.col("slug").is_in(kept.implode()))
+        .then(pl.lit("Solo"))
+        .otherwise(pl.col("roaster"))
+    )
+    assert next(c.flagged for c in cells(table) if c.group == GROUPS[0]) == MIN_CELL
+    out = mix_decomposition(table, draws=50)
+    for row in out.iter_rows(named=True):
+        assert row["observed_low"] <= row["observed"] <= row["observed_high"]

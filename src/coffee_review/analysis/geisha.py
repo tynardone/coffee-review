@@ -350,3 +350,153 @@ def trend(table: pl.DataFrame, flag: str = "geisha") -> dict[str, float]:
         "per_decade_low": slope["low"],
         "per_decade_high": slope["high"],
     }
+
+
+BOOTSTRAP_DRAWS = 500
+"""Roaster resamples behind the decomposition's intervals."""
+
+_PARTS = ("observed", "fixed_mix", "change", "within", "mix")
+
+
+def mix_shares(table: pl.DataFrame, flag: str = "geisha") -> pl.DataFrame:
+    """Each group's share of a period's flagged coffees.
+
+    Returns:
+        ``period, group, flagged, share``: every period present × every
+        group, in period then ``GROUPS`` order. A period without flagged
+        coffees has shares of NaN.
+    """
+    order = _period_order(table)
+    counts = (
+        table.filter(pl.col(flag) == 1)
+        .group_by("period", "group")
+        .agg(flagged=pl.len().cast(pl.Int64))
+    )
+    grid = pl.DataFrame(
+        {
+            "period": [p for p in order for _ in GROUPS],
+            "group": [g for _ in order for g in GROUPS],
+        }
+    )
+    out = grid.join(counts, on=["period", "group"], how="left").with_columns(
+        pl.col("flagged").fill_null(0)
+    )
+    total = pl.col("flagged").sum().over("period")
+    return out.with_columns(
+        share=pl.when(total > 0).then(pl.col("flagged") / total).otherwise(float("nan"))
+    )
+
+
+def _shares_matrix(
+    flagged: np.ndarray,
+    period_codes: np.ndarray,
+    group_codes: np.ndarray,
+    n_periods: int,
+) -> np.ndarray:
+    """Shares[period, group] of flagged rows; NaN rows where a period has none."""
+    counts = np.zeros((n_periods, len(GROUPS)))
+    np.add.at(counts, (period_codes[flagged], group_codes[flagged]), 1.0)
+    totals = counts.sum(axis=1, keepdims=True)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return counts / totals
+
+
+def _decompose(
+    coefficients: np.ndarray, shares: np.ndarray, cell_of: np.ndarray
+) -> np.ndarray | None:
+    """The decomposition's parts, ``[period, part]``, or None if undefined.
+
+    ``cell_of[period, group]`` is the index into ``coefficients`` of the cell
+    holding that group's period, or -1 if the group has no cells.
+    """
+    if np.isnan(shares).any() or np.isnan(coefficients).any():
+        return None
+    premium = np.where(cell_of >= 0, coefficients[np.maximum(cell_of, 0)], 0.0)
+    observed = np.exp((shares * premium).sum(axis=1)) - 1
+    fixed = np.exp((shares[0] * premium).sum(axis=1)) - 1
+    change = observed - observed[0]
+    within = fixed - observed[0]
+    return np.column_stack([observed, fixed, change, within, observed - fixed])
+
+
+def mix_decomposition(
+    table: pl.DataFrame,
+    flag: str = "geisha",
+    *,
+    draws: int = BOOTSTRAP_DRAWS,
+    seed: int = 0,
+) -> pl.DataFrame:
+    """Split the change in the pooled premium into within-group and mix parts.
+
+    Each period's group premium is its cell's coefficient in model M (OLS).
+    The *observed* premium is ``exp(sum of share × coefficient) - 1`` with
+    the period's own shares of flagged coffees; the *fixed-mix* premium uses
+    the first period's shares. Against the first period: ``change`` =
+    observed − first observed, ``within`` = fixed-mix − first observed, and
+    ``mix`` = observed − fixed-mix, so ``within + mix == change``.
+
+    Intervals: a roaster cluster bootstrap. Each draw resamples whole
+    roasters, refits by least squares and recomputes the shares; a draw in
+    which a cell or a period has no flagged coffees is skipped. The 2.5th and
+    97.5th percentiles of the kept draws (NaN if none is kept).
+
+    Returns:
+        One row per period: ``period`` and, for each of ``observed,
+        fixed_mix, change, within, mix``, the value and ``_low`` / ``_high``.
+    """
+    order = _period_order(table)
+    found = cells(table, flag)
+    terms, names = _cell_columns(table, found, flag)
+    stripped = table.with_columns(pl.lit(0.0).alias(flag))
+    design, kept = _design(stripped, terms, names, controls=ALL_CONTROLS)
+    y = table["log_price"].to_numpy()
+    positions = [kept.index(name) if name in kept else -1 for name in names]
+
+    cell_of = np.full((len(order), len(GROUPS)), -1)
+    for k, cell in enumerate(found):
+        for period in cell.periods:
+            cell_of[order.index(period), GROUPS.index(cell.group)] = k
+    flagged = table[flag].to_numpy() == 1
+    period_codes = np.array([order.index(p) for p in table["period"].to_list()])
+    group_codes = np.array([GROUPS.index(g) for g in table["group"].to_list()])
+
+    def parts(rows: np.ndarray | None) -> np.ndarray | None:
+        x, target = (design, y) if rows is None else (design[rows], y[rows])
+        flags = flagged if rows is None else flagged[rows]
+        if any(p < 0 or not x[flags, p].any() for p in positions):
+            return None
+        solution = np.linalg.lstsq(x, target, rcond=None)[0]
+        shares = _shares_matrix(
+            flags,
+            period_codes if rows is None else period_codes[rows],
+            group_codes if rows is None else group_codes[rows],
+            len(order),
+        )
+        return _decompose(solution[positions], shares, cell_of)
+
+    point = parts(None)
+    if point is None:
+        msg = f"the {flag} decomposition is undefined on the full table"
+        raise ValueError(msg)
+    rng = np.random.default_rng(seed)
+    roasters = table["roaster"].fill_null("Unknown").to_numpy()
+    labels, codes = np.unique(roasters, return_inverse=True)
+    rows_of = [np.flatnonzero(codes == i) for i in range(len(labels))]
+    kept_draws = []
+    for _ in range(draws):
+        picked = rng.integers(0, len(labels), size=len(labels))
+        result = parts(np.concatenate([rows_of[i] for i in picked]))
+        if result is not None:
+            kept_draws.append(result)
+    if kept_draws:
+        stack = np.stack(kept_draws)
+        low = np.percentile(stack, 2.5, axis=0)
+        high = np.percentile(stack, 97.5, axis=0)
+    else:
+        low = high = np.full_like(point, np.nan)
+    columns: dict[str, list[object]] = {"period": list(order)}
+    for j, part in enumerate(_PARTS):
+        columns[part] = point[:, j].tolist()
+        columns[f"{part}_low"] = low[:, j].tolist()
+        columns[f"{part}_high"] = high[:, j].tolist()
+    return pl.DataFrame(columns)
