@@ -14,11 +14,15 @@ from coffee_review.analysis.geisha import (
     GROUPS,
     MIN_CELL,
     PERIODS,
+    SPECS,
     Cell,
     cells,
+    cup_premiums,
+    geisha_from_table,
     mix_decomposition,
     mix_shares,
     period_premiums,
+    specification_table,
     trend,
     with_groups,
 )
@@ -401,3 +405,90 @@ def test_bootstrap_skips_draws_with_an_empty_cell() -> None:
     out = mix_decomposition(table, draws=50)
     for row in out.iter_rows(named=True):
         assert row["observed_low"] <= row["observed"] <= row["observed_high"]
+
+
+def test_cup_gap_recovers_planted_points() -> None:
+    table = planted_geishas(stepped)
+    rng = np.random.default_rng(1)
+    is_panama = (table["origin"] == "Panama").cast(pl.Float64).to_numpy()
+    rating = 90 + 2.0 * table["geisha"].to_numpy() * is_panama
+    table = table.with_columns(
+        rating=pl.Series(rating + rng.normal(0, 0.3, size=table.height))
+    )
+    out = cup_premiums(with_groups(table))
+    assert out.columns == [
+        "group",
+        "period",
+        "flagged",
+        "pct_gap",
+        "pct_low",
+        "pct_high",
+        "points_gap",
+        "points_low",
+        "points_high",
+    ]
+    assert out.height == 12
+    for row in out.iter_rows(named=True):
+        expected = 2.0 if row["group"] == GROUPS[0] else 0.0
+        assert row["points_gap"] == pytest.approx(expected, abs=0.2)
+        assert row["points_low"] < row["points_gap"] < row["points_high"]
+        if row["group"] == GROUPS[0]:
+            assert row["pct_gap"] > 20
+
+
+def test_specification_table_has_every_spec() -> None:
+    out = specification_table(with_groups(planted_geishas(stepped)))
+    assert out["spec"].unique(maintain_order=True).to_list() == list(SPECS)
+    assert out.columns == ["spec", *PREMIUM_COLUMNS]
+    for spec in SPECS:
+        assert out.filter(pl.col("spec") == spec).height == 12
+
+
+def test_specs_recover_planted_effects() -> None:
+    out = specification_table(with_groups(planted_geishas(stepped)))
+    for row in out.filter(pl.col("spec") != "without rating").iter_rows(named=True):
+        truth = BY_GROUP[row["group"]] + STEPS[row["period"]]
+        assert row["premium"] == pytest.approx(math.exp(truth) - 1, abs=0.04), row
+
+
+def test_premium_without_rating_is_larger_when_geishas_rate_higher() -> None:
+    bump = dict.fromkeys(GROUPS, 2.0)
+    out = specification_table(with_groups(planted_geishas(stepped, rating_bump=bump)))
+    base = out.filter(pl.col("spec") == "base")["premium"].to_numpy()
+    without = out.filter(pl.col("spec") == "without rating")["premium"].to_numpy()
+    assert (without > base).all()
+
+
+def test_without_ethiopian_geishas_drops_them() -> None:
+    table = with_groups(
+        planted_geishas(stepped, origins=("Colombia", "Kenya", "Ethiopia"))
+    )
+    ethiopian = table.filter(
+        (pl.col("origin") == "Ethiopia") & (pl.col("geisha") == 1)
+    ).height
+    assert ethiopian > 0
+    out = specification_table(table)
+    flagged = dict(out.group_by("spec").agg(pl.col("flagged").sum()).iter_rows())
+    assert flagged["without Ethiopian Geishas"] == flagged["base"] - ethiopian
+
+
+def test_central_america_spec_keeps_the_groups() -> None:
+    out = specification_table(with_groups(planted_geishas(stepped)))
+    spec = out.filter(pl.col("spec") == "Panama against Central America")
+    assert spec["group"].unique().sort().to_list() == sorted(GROUPS)
+
+
+def test_findings_none_without_geishas() -> None:
+    table = planted_geishas(stepped).with_columns(geisha=pl.lit(0.0))
+    assert geisha_from_table(table) is None
+
+
+def test_findings_with_a_missing_group() -> None:
+    table = planted_geishas(stepped).with_columns(
+        roaster_country=pl.lit("United States")
+    )
+    found = geisha_from_table(table)
+    assert found is not None
+    assert set(found.groups["group"]) == {GROUPS[0], OTHER}
+    assert set(found.cup["group"]) == {GROUPS[0], OTHER}
+    assert set(found.pooled["group"]) == {"All"}

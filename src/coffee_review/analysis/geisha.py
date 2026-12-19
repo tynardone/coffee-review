@@ -23,17 +23,26 @@ import numpy as np
 import polars as pl
 import statsmodels.api as sm
 
+from coffee_review.analysis.price_robustness import PACK_EDGES, pack_bands
 from coffee_review.analysis.price_stats import (
     Fit,
+    _clusters,
     _design,
     _estimate,
     _premium_row,
     fit_base,
 )
-from coffee_review.analysis.price_trend import ALL_CONTROLS
+from coffee_review.analysis.price_trend import (
+    ALL_CONTROLS,
+    Z_95,
+    load_priced,
+    model_table,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    import duckdb
 
 
 @dataclass(frozen=True)
@@ -500,3 +509,207 @@ def mix_decomposition(
         columns[f"{part}_low"] = low[:, j].tolist()
         columns[f"{part}_high"] = high[:, j].tolist()
     return pl.DataFrame(columns)
+
+
+CUP_CONTROLS: tuple[str, ...] = (
+    "origin",
+    "roaster_country",
+    "roast",
+    "variety_process",
+)
+"""What the cup premium holds fixed: no price, pack or rating terms."""
+
+_CUP_SCHEMA = {
+    "group": pl.String,
+    "period": pl.String,
+    "flagged": pl.Int64,
+    "pct_gap": pl.Float64,
+    "pct_low": pl.Float64,
+    "pct_high": pl.Float64,
+    "points_gap": pl.Float64,
+    "points_low": pl.Float64,
+    "points_high": pl.Float64,
+}
+
+
+def _ols(
+    table: pl.DataFrame, outcome: str, design: np.ndarray, names: list[str]
+) -> Fit:
+    """OLS of ``outcome`` on ``design``, standard errors clustered by roaster."""
+    fit = sm.OLS(table[outcome].to_numpy(), design).fit(
+        cov_type="cluster", cov_kwds={"groups": _clusters(table)}
+    )
+    return Fit(
+        params=np.asarray(fit.params),
+        cov=np.asarray(fit.cov_params()),
+        names=names,
+        nobs=table.height,
+    )
+
+
+def _gap(fit: Fit, name: str) -> tuple[float, float, float]:
+    """A coefficient and its 95% interval (not a premium: no exp)."""
+    i = fit.index(name)
+    if i is None:
+        return float("nan"), float("nan"), float("nan")
+    contrast = np.zeros(len(fit.names))
+    contrast[i] = 1.0
+    estimate, se, _ = _estimate(fit, contrast)
+    return estimate, estimate - Z_95 * se, estimate + Z_95 * se
+
+
+def cup_premiums(table: pl.DataFrame, flag: str = "geisha") -> pl.DataFrame:
+    """How much better the flagged coffees score, in each cell.
+
+    Two OLS fits on the same priced coffees, clustered by roaster: the
+    rating's percentile within its year (``rating_pct``), and the rating in
+    points. Each is on year dummies, ``CUP_CONTROLS`` (the flag left out) and
+    the cell indicators. Percentiles make periods comparable, since the
+    rating scale drifted; points are easier to read.
+
+    Returns:
+        ``group, period, flagged``, then ``pct_gap, pct_low, pct_high`` and
+        ``points_gap, points_low, points_high``, in ``cells`` order.
+    """
+    found = cells(table, flag)
+    if not found:
+        return pl.DataFrame(schema=_CUP_SCHEMA)
+    terms, names = _cell_columns(table, found, flag)
+    stripped = table.with_columns(pl.lit(0.0).alias(flag))
+    design, kept = _design(stripped, terms, names, controls=CUP_CONTROLS)
+    pct = _ols(table, "rating_pct", design, kept)
+    points = _ols(table, "rating", design, kept)
+    rows = []
+    for cell, name in zip(found, names, strict=True):
+        pct_gap, pct_low, pct_high = _gap(pct, name)
+        points_gap, points_low, points_high = _gap(points, name)
+        rows.append(
+            {
+                "group": cell.group,
+                "period": cell.label,
+                "flagged": cell.flagged,
+                "pct_gap": pct_gap,
+                "pct_low": pct_low,
+                "pct_high": pct_high,
+                "points_gap": points_gap,
+                "points_low": points_low,
+                "points_high": points_high,
+            }
+        )
+    return pl.DataFrame(rows, schema=_CUP_SCHEMA)
+
+
+CENTRAL_AMERICA: tuple[str, ...] = (
+    "Panama",
+    "Costa Rica",
+    "Guatemala",
+    "Honduras",
+    "El Salvador",
+    "Nicaragua",
+)
+"""Coded as one origin in the Central America check."""
+
+SPECS: tuple[str, ...] = (
+    "base",
+    "without rating",
+    "rating curve, pack bands",
+    "within roaster",
+    "median",
+    "Panama against Central America",
+    "without Ethiopian Geishas",
+)
+"""The specification table's rows, in order."""
+
+
+def _curve_and_bands(table: pl.DataFrame) -> tuple[np.ndarray, list[str]]:
+    """``(rating - 90)^2`` and a dummy per pack band but the commonest."""
+    labels, band = pack_bands(table["log_grams"].exp().to_numpy(), PACK_EDGES)
+    counts = np.bincount(band, minlength=len(labels))
+    reference = int(counts.argmax())
+    columns = [((table["rating"].to_numpy() - 90) ** 2).astype(np.float64)]
+    names = ["rating_squared"]
+    for i, label in enumerate(labels):
+        if i != reference and counts[i] > 0:
+            columns.append((band == i).astype(np.float64))
+            names.append(f"pack={label}")
+    return np.column_stack(columns), names
+
+
+def specification_table(table: pl.DataFrame, flag: str = "geisha") -> pl.DataFrame:
+    """The flag's premium by cell under each of ``SPECS``.
+
+    1. base: model M.
+    2. without rating: the total premium, cup included.
+    3. rating curve, pack bands: rating squared added, pack size as
+       ``PACK_EDGES`` bands instead of log grams and the sample flag.
+    4. within roaster: roaster dummies.
+    5. median: median regression.
+    6. Panama against Central America: ``CENTRAL_AMERICA`` coded as one
+       origin, so Panama's Geishas are measured against the region's other
+       coffees, not Panama's few. The groups don't change.
+    7. without Ethiopian Geishas: the "Gesha" coffees from Ethiopia dropped.
+
+    Each spec finds its own cells.
+
+    Returns:
+        ``spec`` then the ``period_premiums`` columns.
+    """
+    no_rating = tuple(c for c in ALL_CONTROLS if c != "rating")
+    no_pack = tuple(c for c in ALL_CONTROLS if c != "pack")
+    curve, curve_names = _curve_and_bands(table)
+    central = table.with_columns(
+        origin=pl.when(pl.col("origin").is_in(CENTRAL_AMERICA))
+        .then(pl.lit("Central America"))
+        .otherwise(pl.col("origin"))
+    )
+    no_ethiopian = table.filter(
+        ~((pl.col(flag) == 1) & (pl.col("origin") == "Ethiopia"))
+    )
+    results = {
+        "base": period_premiums(table, flag),
+        "without rating": period_premiums(table, flag, controls=no_rating),
+        "rating curve, pack bands": period_premiums(
+            table, flag, controls=no_pack, extra=curve, extra_names=curve_names
+        ),
+        "within roaster": period_premiums(table, flag, roaster_effects=True),
+        "median": period_premiums(table, flag, median=True),
+        "Panama against Central America": period_premiums(central, flag),
+        "without Ethiopian Geishas": period_premiums(no_ethiopian, flag),
+    }
+    return pl.concat(
+        [results[spec].select(pl.lit(spec).alias("spec"), pl.all()) for spec in SPECS]
+    )
+
+
+@dataclass(frozen=True)
+class GeishaFindings:
+    """The Geisha results the dashboard shows."""
+
+    pooled: pl.DataFrame
+    """``period_premiums(by_group=False)``."""
+    groups: pl.DataFrame
+    """``period_premiums()``: by kind of Geisha."""
+    cup: pl.DataFrame
+    """``cup_premiums()``."""
+
+
+def geisha_from_table(table: pl.DataFrame) -> GeishaFindings | None:
+    """The findings from a ``model_table``, or None when they can't be fitted."""
+    if table.height == 0:
+        return None
+    grouped = with_groups(table)
+    if not cells(grouped):
+        return None
+    try:
+        return GeishaFindings(
+            pooled=period_premiums(grouped, by_group=False),
+            groups=period_premiums(grouped),
+            cup=cup_premiums(grouped),
+        )
+    except ValueError, np.linalg.LinAlgError:
+        return None
+
+
+def geisha_findings(con: duckdb.DuckDBPyConnection) -> GeishaFindings | None:
+    """The findings from gold, or None when they can't be fitted."""
+    return geisha_from_table(model_table(load_priced(con)))
