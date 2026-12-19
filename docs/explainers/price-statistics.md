@@ -138,10 +138,12 @@ Taiwan; grown elsewhere and roasted elsewhere) in a period (2010–15,
 than 15 Geishas merges with the next period.
 
 - **Mix or fading:** each period's pooled premium is
-  `exp(Σ share × b) − 1` over the kinds; holding 2010–15's shares gives the
+  `exp(Σ share × b) − 1` over the kinds; holding fixed shares gives the
   fixed-mix premium. The change since 2010–15 splits exactly into *within
-  kinds* (fixed-mix − first) and *mix* (observed − fixed-mix). Intervals
-  come from 500 resamples of whole roasters.
+  kinds* (how the fixed-mix premium moved) and *mix* (the rest). The split
+  isn't unique, so it is reported holding the first period's shares, the
+  last period's, and their mean. Intervals come from 500 resamples of whole
+  roasters.
 - **The cup:** the rating's percentile within its year, on year, origin,
   roaster country, roast and the other flags, plus the cells. Percentiles,
   because the rating scale drifted.

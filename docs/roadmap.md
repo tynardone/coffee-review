@@ -36,9 +36,10 @@ Each one is a narrative notebook with its tested pieces in
 - [x] A value map: which coffees cost more, or less, than typical for their
   rating and bag size, and for their origin ([findings](findings/value-map.md)).
   A rating-inflation analysis was on this list and was dropped (2026-12-16).
-- [x] The Geisha premium over time: the premium shrank because the label
-  spread, not because the name faded; the same check for anaerobic and
-  experimental processes ([findings](findings/geisha-premium.md)).
+- [x] The Geisha premium over time: it shrank mostly because the label
+  spread; the one kind that faded is the one the market moved to. The same
+  check for anaerobic and experimental processes
+  ([findings](findings/geisha-premium.md)).
 - [ ] How much of a coffee's price is the roaster? A mixed model splits price
   variation into roaster, origin and coffee levels.
 - [ ] When tasting words caught on: do words like "cocoa nib" and "juicy"

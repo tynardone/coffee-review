@@ -498,3 +498,54 @@ def test_findings_none_when_too_few_priced_reviews() -> None:
     """CI's synthetic gold: a handful of reviews, fewer than the model's columns."""
     table = planted_geishas(stepped, rows=40, geisha_rate=0.5)
     assert geisha_from_table(table) is None
+
+
+WEIGHTINGS = ("first", "last", "average")
+
+
+@pytest.mark.parametrize("weights", WEIGHTINGS)
+def test_parts_add_up_for_every_weighting(weights: str) -> None:
+    out = mix_decomposition(
+        with_groups(planted_geishas(stepped)), draws=20, weights=weights
+    )
+    for row in out.iter_rows(named=True):
+        assert row["within"] + row["mix"] == pytest.approx(row["change"], abs=1e-12)
+    first = out.row(0, named=True)
+    assert (first["change"], first["within"], first["mix"]) == (0.0, 0.0, 0.0)
+
+
+def test_last_weights_hold_the_last_mix() -> None:
+    out = mix_decomposition(
+        with_groups(planted_geishas(stepped)), draws=20, weights="last"
+    )
+    last = out.row(-1, named=True)
+    assert last["fixed_mix"] == pytest.approx(last["observed"], abs=1e-12)
+
+
+def test_weights_decide_a_fade_in_the_kind_the_market_moved_to() -> None:
+    """Panama fades while its share grows: late weights see the fade."""
+
+    def rising_panama(year: int) -> float:
+        return {"2010–15": 0.15, "2016–19": 0.3, "2020–22": 0.5, "2023–26": 0.7}[
+            period_of(year)
+        ]
+
+    def fading_panama(group: str, year: int) -> float:
+        if group != GROUPS[0]:
+            return 0.3
+        return {"2010–15": 1.0, "2016–19": 0.8, "2020–22": 0.6, "2023–26": 0.4}[
+            period_of(year)
+        ]
+
+    table = with_groups(planted_geishas(fading_panama, panama_share=rising_panama))
+    within = {
+        weights: mix_decomposition(table, draws=20, weights=weights)["within"][-1]
+        for weights in WEIGHTINGS
+    }
+    assert within["last"] < within["average"] < within["first"] < 0
+    assert within["last"] < within["first"] - 0.2
+
+
+def test_unknown_weights_raise() -> None:
+    with pytest.raises(ValueError, match="weights"):
+        mix_decomposition(with_groups(planted_geishas(stepped)), weights="middle")

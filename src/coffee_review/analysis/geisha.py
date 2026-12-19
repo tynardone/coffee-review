@@ -367,6 +367,11 @@ BOOTSTRAP_DRAWS = 500
 
 _PARTS = ("observed", "fixed_mix", "change", "within", "mix")
 
+WEIGHTINGS: tuple[str, ...] = ("first", "last", "average")
+"""Which mix the decomposition holds fixed: the first period's, the last's,
+or the mean of the two. The split of a change into mix and within isn't
+unique; when the weightings disagree, the story depends on the choice."""
+
 
 def mix_shares(table: pl.DataFrame, flag: str = "geisha") -> pl.DataFrame:
     """Each group's share of a period's flagged coffees.
@@ -412,7 +417,7 @@ def _shares_matrix(
 
 
 def _decompose(
-    coefficients: np.ndarray, shares: np.ndarray, cell_of: np.ndarray
+    coefficients: np.ndarray, shares: np.ndarray, cell_of: np.ndarray, weights: str
 ) -> np.ndarray | None:
     """The decomposition's parts, ``[period, part]``, or None if undefined.
 
@@ -421,12 +426,17 @@ def _decompose(
     """
     if np.isnan(shares).any() or np.isnan(coefficients).any():
         return None
+    held = {
+        "first": shares[0],
+        "last": shares[-1],
+        "average": (shares[0] + shares[-1]) / 2,
+    }[weights]
     premium = np.where(cell_of >= 0, coefficients[np.maximum(cell_of, 0)], 0.0)
     observed = np.exp((shares * premium).sum(axis=1)) - 1
-    fixed = np.exp((shares[0] * premium).sum(axis=1)) - 1
+    fixed = np.exp((held * premium).sum(axis=1)) - 1
     change = observed - observed[0]
-    within = fixed - observed[0]
-    return np.column_stack([observed, fixed, change, within, observed - fixed])
+    within = fixed - fixed[0]
+    return np.column_stack([observed, fixed, change, within, change - within])
 
 
 def mix_decomposition(
@@ -435,15 +445,18 @@ def mix_decomposition(
     *,
     draws: int = BOOTSTRAP_DRAWS,
     seed: int = 0,
+    weights: str = "first",
 ) -> pl.DataFrame:
     """Split the change in the pooled premium into within-group and mix parts.
 
     Each period's group premium is its cell's coefficient in model M (OLS).
     The *observed* premium is ``exp(sum of share × coefficient) - 1`` with
     the period's own shares of flagged coffees; the *fixed-mix* premium uses
-    the first period's shares. Against the first period: ``change`` =
-    observed − first observed, ``within`` = fixed-mix − first observed, and
-    ``mix`` = observed − fixed-mix, so ``within + mix == change``.
+    fixed shares, chosen by ``weights`` (one of ``WEIGHTINGS``): the first
+    period's, the last period's, or the mean of the two. Against the first
+    period: ``change`` = observed − first observed, ``within`` = fixed-mix −
+    first fixed-mix, and ``mix`` = change − within. With the first period's
+    weights, ``mix`` is simply observed − fixed-mix.
 
     Intervals: a roaster cluster bootstrap. Each draw resamples whole
     roasters, refits by least squares and recomputes the shares; a draw in
@@ -454,6 +467,9 @@ def mix_decomposition(
         One row per period: ``period`` and, for each of ``observed,
         fixed_mix, change, within, mix``, the value and ``_low`` / ``_high``.
     """
+    if weights not in WEIGHTINGS:
+        msg = f"weights must be one of {WEIGHTINGS}, not {weights!r}"
+        raise ValueError(msg)
     order = _period_order(table)
     found = cells(table, flag)
     terms, names = _cell_columns(table, found, flag)
@@ -482,7 +498,7 @@ def mix_decomposition(
             group_codes if rows is None else group_codes[rows],
             len(order),
         )
-        return _decompose(solution[positions], shares, cell_of)
+        return _decompose(solution[positions], shares, cell_of, weights)
 
     point = parts(None)
     if point is None:

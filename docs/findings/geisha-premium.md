@@ -16,17 +16,21 @@ Ranges are 95% intervals.
 
 ## The bottom line
 
-**The Geisha premium shrank because the label spread, not because the name
-lost its pull.** The average Geisha premium, built from its kinds, halved
-between 2010–15 and 2023–26 (+100% to +49%), but all of that is a change in *which* Geishas get sold: Panama's
-share fell from 73% to 15%, and Geishas from other origins roasted in Taiwan
-rose from 2% to 43%. Panama's own Geishas now cost +207% over a
-like-for-like Panama, up from +131%. The one kind that did fade is the
-Taiwan-roasted Geisha from elsewhere: +129% in 2010–19, +12% now.
+**The Geisha premium shrank mostly because the label spread, and the one
+kind that faded is the kind the market moved to.** Built from its kinds,
+the average Geisha premium halved between 2010–15 and 2023–26 (+100% to
++49%). Most of that is a change in *which* Geishas get sold: Panama's share
+fell from 73% to 15%, and Geishas from other origins roasted in Taiwan rose
+from 2% to 43%. Panama's own Geishas cost +207% over a like-for-like Panama
+today, against +131% in 2010–15 (the intervals overlap, so call it no fade,
+not a rise). The Geishas from elsewhere roasted in Taiwan did fade: +129% in
+2010–19, +12% now. How much of the fall is "mix" depends on which period's
+mix is held fixed, because that fading kind barely existed in 2010–15
+(see *Mix or fading?*).
 
-Geishas also score higher, and that cup premium didn't shrink once the
-rating scale's drift is taken out. Most of the price premium is beyond what
-the score explains: the name has a price of its own.
+Geishas also score higher, and that cup premium held once the rating
+scale's drift is taken out. Most of the price premium is beyond what the
+score explains: the name has a price of its own.
 
 ## The headline, pooled
 
@@ -70,21 +74,24 @@ two Taiwan-roasted Geishas of 2010–15 join 2016–19's.
 
 Built from the kinds (each kind's premium weighted by its share of the
 period's Geishas), the pooled premium went from +100% in 2010–15 to +49% in
-2023–26: a change of −51 points (−97 to −11). Holding 2010–15's mix splits
-that change in two:
+2023–26: a change of −51 points (−97 to −11). Holding a mix fixed splits
+that change in two, and which mix is held matters:
 
-- **Mix:** −106 points (−168 to −55).
-- **Within kinds:** +54 points (−12 to +115).
+| Mix held fixed | From the mix | Within kinds |
+|---|---|---|
+| 2010–15's | −106 points (−168 to −55) | +54 (−12 to +115) |
+| 2023–26's | −20 (−59 to +32) | −31 (−76 to +4) |
+| The mean of the two | −56 (−90 to −21) | +5 (−35 to +38) |
 
-With 2010–15's mix, the premium would be +154% today. The fall is the mix.
-Two things to read this with:
+On the average mix the fall is the mix. Holding 2023–26's mix makes the
+fading within kinds the larger part, because the kind that faded (Geishas
+from elsewhere roasted in Taiwan) was 2% of 2010–15's Geishas and 43% of
+2023–26's: the early mix barely sees its fade, the late mix counts it in
+full.
 
-- **Taiwan's fade counts as mix.** Taiwan-roasted Geishas were 2% of
-  2010–15's, so 2010–15's weights barely see their own fall.
-- **Why +100% and not +63%.** The pooled model of the headline lets
-  Panama's origin term absorb part of its Geishas' premium (most Panamas
-  are Geishas). Built from the kinds, Panama's baseline is its non-Geishas
-  only.
+**Why +100% and not +63%.** The pooled model of the headline lets Panama's
+origin term absorb part of its Geishas' premium (most Panamas are
+Geishas). Built from the kinds, Panama's baseline is its non-Geishas only.
 
 ## Within roaster
 
@@ -104,12 +111,13 @@ for everything, but the pattern by kind doesn't change.
 | Elsewhere, other roasters | 2010–15 | +2.0 | +21 | +40% | +28% |
 | Elsewhere, other roasters | 2023–26 | +1.3 | +23 | +64% | +55% |
 
-In rating points, Geishas' lead over like-for-like coffees shrank. But the
-scale bunched up (the middle 80% of ratings ran 89–94 in 2010–15 and 91–95
+In rating points, Panama's and the other roasters' lead over like-for-like
+coffees shrank (the Taiwan-roasted kind's rose slightly). But the scale
+bunched up (the middle 80% of ratings ran 89–94 in 2010–15 and 91–95
 in 2023–26), and as a percentile within the year the lead held. The cup
 premium is fitted on year, origin, roaster country, roast and the other
 variety and process flags. Holding the score fixed keeps 81% to 95% of each
-kind's latest price premium.
+kind's latest price premium, measured on the log scale.
 
 ## How sure
 

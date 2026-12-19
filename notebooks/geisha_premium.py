@@ -20,6 +20,7 @@ def _():
         PERIODS,
         SPECS,
         TREND_CENTRE,
+        WEIGHTINGS,
         cup_premiums,
         mix_decomposition,
         mix_shares,
@@ -39,6 +40,7 @@ def _():
         Path,
         SPECS,
         TREND_CENTRE,
+        WEIGHTINGS,
         connect,
         cup_premiums,
         go,
@@ -177,16 +179,27 @@ def _(go, period_premiums, table, trend):
 def _(TREND_CENTRE, line, mo, pooled, span):
     _first = pooled.row(0, named=True)
     _last = pooled.row(-1, named=True)
-    _sure = line["per_decade_high"] < 0
+    if line["per_decade_high"] < 0:
+        _sure = "The fall is clear of zero."
+    elif line["per_decade_low"] > 0:
+        _sure = "The rise is clear of zero."
+    else:
+        _sure = "The interval reaches zero, so the trend is suggestive, not certain."
+    _then = (
+        "That is the shrinking premium. The rest of the notebook asks what"
+        " kind of shrinking it is."
+        if _last["premium"] < _first["premium"]
+        else "The pooled premium didn't shrink; the rest of the notebook looks"
+        " at the kinds of Geisha behind it."
+    )
     mo.md(f"""
     **Result.** Pooled, the Geisha premium was {span(_first)} in
     {_first["period"]} and {span(_last)} in {_last["period"]}. As a straight
     line it is {line["premium"]:+.0%} in {TREND_CENTRE}, and the Geisha price
     ratio changes by {span(line, "per_decade")} a decade.
-    {"The fall is clear of zero." if _sure else "The interval reaches zero, so the fall is suggestive, not certain."}
+    {_sure}
 
-    That is the shrinking premium. The rest of the notebook asks what kind of
-    shrinking it is.
+    {_then}
     """)
 
 
@@ -346,34 +359,44 @@ def _(mo):
 
     **Method.** Build each period's pooled premium from the kinds: the
     premiums weighted by each kind's share of the period's Geishas (the
-    *observed* line). Then hold the shares at 2010–15's (the *fixed-mix*
-    line). Against 2010–15, the change in the observed premium splits
-    exactly in two: the change *within* kinds (fixed-mix minus 2010–15) and
-    the change from the *mix* (observed minus fixed-mix). Intervals come from
-    resampling whole roasters and refitting each time.
+    *observed* line). Then hold the shares fixed (the *fixed-mix* line).
+    Against the first period, the change in the observed premium splits
+    exactly in two: the change *within* kinds (how the fixed-mix line moved)
+    and the change from the *mix* (the rest). Intervals come from resampling
+    whole roasters and refitting each time.
+
+    Which mix to hold fixed is a choice, and it can matter: a kind that grew
+    from nothing barely counts in the first period's mix and counts in full
+    in the last period's. So the split is shown three ways: holding the first
+    period's mix, the last period's, and the mean of the two.
     """)
 
 
 @app.cell
-def _(BOOTSTRAP_DRAWS, go, mix_decomposition, table):
-    decomposition = mix_decomposition(table, draws=BOOTSTRAP_DRAWS)
+def _(BOOTSTRAP_DRAWS, WEIGHTINGS, go, mix_decomposition, table):
+    splits = {
+        weights: mix_decomposition(table, draws=BOOTSTRAP_DRAWS, weights=weights)
+        for weights in WEIGHTINGS
+    }
+    decomposition = splits["first"]
+    _periods = decomposition["period"].to_list()
     _figure = go.Figure()
-    for _part, _name in (("observed", "Observed mix"), ("fixed_mix", "2010–15 mix")):
+    for _frame, _part, _name in (
+        (splits["first"], "observed", "Observed mix"),
+        (splits["first"], "fixed_mix", f"{_periods[0]} mix held"),
+        (splits["last"], "fixed_mix", f"{_periods[-1]} mix held"),
+    ):
         _figure.add_trace(
             go.Scatter(
-                x=decomposition["period"],
-                y=decomposition[_part],
+                x=_frame["period"],
+                y=_frame[_part],
                 mode="lines+markers",
                 name=_name,
                 error_y={
                     "type": "data",
                     "symmetric": False,
-                    "array": (
-                        decomposition[f"{_part}_high"] - decomposition[_part]
-                    ).to_list(),
-                    "arrayminus": (
-                        decomposition[_part] - decomposition[f"{_part}_low"]
-                    ).to_list(),
+                    "array": (_frame[f"{_part}_high"] - _frame[_part]).to_list(),
+                    "arrayminus": (_frame[_part] - _frame[f"{_part}_low"]).to_list(),
                 },
             )
         )
@@ -384,60 +407,94 @@ def _(BOOTSTRAP_DRAWS, go, mix_decomposition, table):
         yaxis_tickformat="+.0%",
     )
     _figure
-    return (decomposition,)
+    return decomposition, splits
 
 
 @app.cell
-def _(GROUPS, decomposition, groups, mo, pooled, row_of, shares, span):
-    _first = decomposition.row(0, named=True)
-    _last = decomposition.row(-1, named=True)
-    _mix_sure = _last["mix_high"] < 0 or _last["mix_low"] > 0
-    _within_sure = _last["within_high"] < 0 or _last["within_low"] > 0
-    if _mix_sure and not _within_sure:
-        _story = (
-            "The fall is the mix: the label spread to kinds that earn less,"
-            " while the change within kinds is not clear of zero."
-        )
-    elif _within_sure and not _mix_sure:
-        _story = "The fall is within the kinds: the novelty is wearing off."
-    elif _mix_sure and _within_sure:
-        _story = "Both stories are at work, and neither interval reaches zero."
-    else:
-        _story = "Neither part is clear of zero; the data can't tell them apart."
-    _taiwan_early = row_of(shares, group=GROUPS[1], period=_first["period"])["share"]
+def _(GROUPS, groups, mo, pl, pooled, row_of, shares, span, splits):
+    _first = splits["first"].row(0, named=True)
+    _ends = {w: frame.row(-1, named=True) for w, frame in splits.items()}
+    _last = _ends["first"]
+    _periods = splits["first"]["period"].to_list()
+    _held_label = {
+        "first": f"holding {_periods[0]}'s mix",
+        "last": f"holding {_periods[-1]}'s mix",
+        "average": "holding the mean of the two",
+    }
 
-    def _held(group: str) -> bool:
-        rows = groups.filter(groups["group"] == group)
-        return bool(rows["premium"][-1] >= rows["premium"][0])
+    def _larger(end: dict) -> str:
+        return "mix" if abs(end["mix"]) > abs(end["within"]) else "within"
 
-    _others = (
-        "not because Panama or the other roasters' Geishas lost ground"
-        if _held(GROUPS[0]) and _held(GROUPS[2])
-        else "while some kinds also lost ground of their own (section 3)"
+    _rows = "\n".join(
+        f"    | {_held_label[w].capitalize()} | {span(e, 'mix')} | {span(e, 'within')} |"
+        for w, e in _ends.items()
     )
-    mo.md(f"""
+    _verdicts = {w: _larger(e) for w, e in _ends.items()}
+    _average = _ends["average"]
+    if set(_verdicts.values()) == {"mix"}:
+        split_story = "mostly the mix, whichever period's mix is held fixed"
+    elif set(_verdicts.values()) == {"within"}:
+        split_story = (
+            "mostly a fading within the kinds, whichever period's mix is held"
+            " fixed"
+        )
+    else:
+        split_story = (
+            "mostly the mix on average, though holding the last period's mix"
+            " makes the fading within kinds the larger part"
+            if _verdicts["average"] == "mix"
+            else "mostly a fading within the kinds on average, though holding"
+            " the first period's mix makes the mix the larger part"
+        )
+
+    def _trend(group: str) -> tuple[float, float]:
+        rows = groups.filter(pl.col("group") == group)
+        return float(rows["premium"][0]), float(rows["premium"][-1])
+
+    _taiwan = GROUPS[1]
+    _taiwan_share = (
+        row_of(shares, group=_taiwan, period=_periods[0])["share"],
+        row_of(shares, group=_taiwan, period=_periods[-1])["share"],
+    )
+    _why = ""
+    if groups.filter(pl.col("group") == _taiwan).height:
+        _t0, _t1 = _trend(_taiwan)
+        if _t1 < _t0 and _taiwan_share[1] > _taiwan_share[0]:
+            _why = (
+                "Why the weighting matters here: the kind that faded is the one"
+                " the market moved to. Geishas from elsewhere roasted in Taiwan"
+                f" went from {_t0:+.0%} to {_t1:+.0%}, and from"
+                f" {_taiwan_share[0]:.0%} of the Geishas to"
+                f" {_taiwan_share[1]:.0%}. The first period's mix barely sees"
+                " their fade; the last period's counts it in full."
+            )
+    _both_fall = (
+        pooled["premium"][-1] < pooled["premium"][0]
+        and _last["observed"] < _first["observed"]
+    )
+    mo.md(
+        f"""
     **Result.** Built from the kinds, the pooled premium went from
     {_first["observed"]:+.0%} in {_first["period"]} to {_last["observed"]:+.0%}
-    in {_last["period"]}: a change of {span(_last, "change")}. Of that,
-    the mix accounts for {span(_last, "mix")} and the change within kinds for
-    {span(_last, "within")}. With 2010–15's mix, the premium would be
-    {_last["fixed_mix"]:+.0%} today.
+    in {_last["period"]}: a change of {span(_last, "change")}. Split three ways:
 
-    {_story}
+    | Mix held fixed | From the mix | Within kinds |
+    |---|---|---|
+"""
+        + _rows
+        + f"""
 
-    Two things to read this with:
+    The change is {split_story}. {_why}
 
-    - **Taiwan's fade counts as mix here.** Geishas roasted in Taiwan were
-      {_taiwan_early:.0%} of 2010–15's, so 2010–15's weights barely see them.
-      Their own premium did fall (section 3); what the split says is that the
-      average fell because the market moved to them, {_others}.
-    - **Why this pooled premium differs from section 1's.** Section 1 fits
-      one Geisha term for all kinds, so Panama's origin term absorbs part of
-      its Geishas' premium (most Panamas are Geishas): its 2010–15 premium
-      is {pooled.row(0, named=True)["premium"]:+.0%}, against
-      {_first["observed"]:+.0%} here. Here Panama's baseline comes from its
-      non-Geishas only. Both fall; this one is the like-for-like average.
-    """)
+    **Why this pooled premium differs from section 1's.** Section 1 fits one
+    Geisha term for all kinds, so Panama's origin term absorbs part of its
+    Geishas' premium (most Panamas are Geishas): its {_first["period"]}
+    premium is {pooled["premium"][0]:+.0%}, against {_first["observed"]:+.0%}
+    here, where Panama's baseline comes from its non-Geishas only.
+    {"Both fall; this one is the like-for-like average." if _both_fall else "This one is the like-for-like average."}
+    """
+    )
+    return (split_story,)
 
 
 @app.cell
@@ -567,6 +624,7 @@ def _(GROUPS, beside, mo, pl, spread):
         for g in GROUPS
         if beside.filter(pl.col("group") == g).height and _ends(g, "total")[1] > 0
     ]
+    kept_share = min(_kept) if _kept else float("nan")
     _beyond = (
         f"Holding the score fixed keeps {min(_kept):.0%} to {max(_kept):.0%}"
         " of the latest premiums (on the log scale): the name is priced well"
@@ -574,20 +632,33 @@ def _(GROUPS, beside, mo, pl, spread):
         if _kept and min(_kept) > 0.5
         else "For some kinds, much of the price premium is the better score."
     )
+    _higher = (
+        "Geishas score higher than like-for-like coffees"
+        if (beside["pct_gap"] > 0).all()
+        else "The cup gap against like-for-like coffees, by kind"
+    )
+    _narrower = (_last["p90"] - _last["p10"]) < (_first["p90"] - _first["p10"])
+    _scale = (
+        "The rating scale bunched up, so a gap in points shrinks even when"
+        " Geishas stand as far above the rest as before; the percentile gap is"
+        " the fairer comparison over time."
+        if _narrower
+        else "The rating scale didn't bunch up, so points and percentiles tell"
+        " the same story."
+    )
     mo.md(
-        "**Result.** Geishas score higher than like-for-like coffees:\n\n"
+        f"**Result.** {_higher}:\n\n"
         + "\n".join(_lines)
         + f"""
 
-    The rating scale bunched up: the middle 80% of ratings ran
-    {_first["p10"]:.0f}–{_first["p90"]:.0f} in {_first["period"]} and
-    {_last["p10"]:.0f}–{_last["p90"]:.0f} in {_last["period"]}. So a gap in
-    points shrinks even when Geishas stand as far above the rest as before;
-    the percentile gap is the fairer comparison over time.
+    The middle 80% of ratings ran {_first["p10"]:.0f}–{_first["p90"]:.0f} in
+    {_first["period"]} and {_last["p10"]:.0f}–{_last["p90"]:.0f} in
+    {_last["period"]}. {_scale}
 
     {_beyond}
     """
     )
+    return (kept_share,)
 
 
 @app.cell
@@ -661,6 +732,11 @@ def _(GROUPS, SPECS, mo, period_premiums, pl, spec_wide, specs, table):
             " market is one part of the mix shift, Panama's shrinking share"
             " the other."
         )
+    elif _b["premium"] < _a["premium"]:
+        _why = (
+            "So the pooled premium falls without Taiwan too, though not through"
+            " a shrinking Panama share."
+        )
     else:
         _why = (
             "Without Taiwan the pooled premium doesn't fall, so the Taiwanese"
@@ -677,7 +753,7 @@ def _(GROUPS, SPECS, mo, period_premiums, pl, spec_wide, specs, table):
         _held.append(_rank[0] == GROUPS[0] and _rank[-1] == GROUPS[1])
     _order = (
         "In every specification Panama's latest premium is the largest and"
-        " the Taiwan-roasted Geishas from elsewhere have the smallest."
+        " the Geishas from elsewhere roasted in Taiwan have the smallest."
         if all(_held)
         else f"Panama largest and Taiwan-roasted smallest holds in {sum(_held)}"
         f" of {len(SPECS)} specifications."
@@ -754,19 +830,16 @@ def _(mo, novelty, pl, span):
 
 
 @app.cell
-def _(GROUPS, cup, decomposition, groups, mo):
-    _end = decomposition.row(-1, named=True)
-    _spread = _end["mix_high"] < 0 and _end["within_high"] > 0
-    _cause = (
-        "The shrinking average is the spread of the label, not a fading of"
-        " the name where it started."
-        if _spread
-        else "Part of the shrinking average is the name itself fading."
-    )
+def _(GROUPS, cup, groups, kept_share, mo, split_story):
     _scores = (
         "Geishas still score higher"
         if (cup["pct_gap"] > 0).all()
         else "Not every kind of Geisha scores higher"
+    )
+    _beyond = (
+        "most of the price premium survives holding the score fixed"
+        if kept_share > 0.5
+        else "for some kinds much of the price premium is the better score"
     )
 
     def _last(group: str) -> str:
@@ -776,12 +849,11 @@ def _(GROUPS, cup, decomposition, groups, mo):
     mo.md(f"""
     ## 9. What it means for a buyer
 
-    The Geisha name still buys a lot in Panama ({_last(GROUPS[0])} over a
-    like-for-like Panama today), a good deal from other origins sold by
-    roasters outside Taiwan ({_last(GROUPS[2])}), and little from Taiwanese
-    roasters selling other origins ({_last(GROUPS[1])}). {_cause}
-    {_scores}, and the price premium mostly survives holding the score
-    fixed (section 6).
+    Today the Geisha premium over a like-for-like coffee is
+    {_last(GROUPS[0])} in Panama, {_last(GROUPS[2])} for other origins sold
+    by roasters outside Taiwan, and {_last(GROUPS[1])} for other origins
+    sold by Taiwanese roasters. The shrinking average is {split_story} (section 4).
+    {_scores}, and {_beyond} (section 6).
 
     ## What this can't say
 
