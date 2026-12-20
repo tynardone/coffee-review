@@ -88,7 +88,7 @@ def _(mo):
 
     **Method.** Prices in gold are converted to US dollars at the exchange
     rate of the review month, then adjusted for US inflation (CPI) into 2025
-    dollars (milestone M6). So a 2010 price and a 2026 price are in the same
+    dollars. So a 2010 price and a 2026 price are in the same
     money. We keep reviews with a usable price per 100 g (the price
     converted, and the pack size is known in grams); a single priced review
     in 2009 is dropped, so the series starts in 2010.
@@ -1383,7 +1383,7 @@ def _(
     - Inflation is US CPI; for non-US roasters it is applied after
       conversion to dollars.
 
-    **Open questions for later M9 work.**
+    **Open questions for later work.**
 
     - What is a rating point worth, and has that changed?
     - Which notes keywords carry a price premium once these controls are in?

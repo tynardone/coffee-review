@@ -1,6 +1,6 @@
 # Flavour families: the tasting-note clustering analysis
 
-A walkthrough of the M9c keyword analysis: what it asks, how it's built, and
+A walkthrough of the keyword analysis: what it asks, how it's built, and
 how to open it. The findings themselves live in the notebook, where every
 number is computed from the gold tables.
 

@@ -1,6 +1,6 @@
 # Flavour families from embeddings: the second reading of the tasting notes
 
-A walkthrough of the M9c embedding analysis: what it asks, how it's built,
+A walkthrough of the embedding analysis: what it asks, how it's built,
 and how to open it. The findings live in the notebook, where every number is
 computed.
 

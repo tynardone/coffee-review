@@ -1,6 +1,6 @@
 # Why did coffee prices rise? The price-over-time analysis
 
-A walkthrough of the M9b analysis: what it asks, how it's built, and how to
+A walkthrough of the price-over-time analysis: what it asks, how it's built, and how to
 open it. Every number is computed in the notebook from the gold tables; what
 they add up to is written up in [the findings](../findings/price-over-time.md).
 

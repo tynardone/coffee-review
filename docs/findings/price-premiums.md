@@ -1,6 +1,6 @@
 # Findings: what carries a price premium
 
-What the price-statistics analysis (M9d) found, from the notebooks run on
+What the price-statistics analysis found, from the notebooks run on
 2026-12-15 and 2026-12-16: 7,024 priced reviews from 983 roasters, 2010 to
 2026. The notebooks recompute every number; if the data changes, they are the
 authority, not this page.

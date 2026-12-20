@@ -1,6 +1,6 @@
 # What carries a price premium? The price-statistics analysis
 
-A walkthrough of the M9d analysis: what it asks, how it's built, and how to
+A walkthrough of the price-statistics analysis: what it asks, how it's built, and how to
 open it. The numbers live in the notebook, where every one is computed from
 the gold tables. What they add up to is written up in
 [the findings](../findings/price-premiums.md).

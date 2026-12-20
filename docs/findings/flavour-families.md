@@ -1,6 +1,6 @@
 # Findings: flavour families in tasting notes
 
-What the two flavour-family analyses (M9c) found, read together. Written
+What the two flavour-family analyses found, read together. Written
 2026-12-14 from the notebooks run on that day's data: 9,255 roasted
 coffees reviewed from 1997 to 2026. Every number here comes from
 the notebooks, which recompute them on each run. If the data changes,

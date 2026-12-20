@@ -1,6 +1,6 @@
 # Findings: which coffees cost more, or less, than typical
 
-What the value-map analysis (M9e) found, from the notebook run on
+What the value-map analysis found, from the notebook run on
 2026-12-17: 7,024 priced reviews, 2010 to 2026. The notebook recomputes every
 number; if the data changes, it is the authority, not this page.
 

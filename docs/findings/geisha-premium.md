@@ -1,6 +1,6 @@
 # Findings: what does the Geisha name still buy?
 
-What the Geisha-premium analysis (M9e) found, from the notebook run on
+What the Geisha-premium analysis found, from the notebook run on
 2026-12-19: 7,024 priced reviews, 2010 to 2026, of which 629 are Geishas.
 The notebook recomputes every number; if the data changes, it is the
 authority, not this page.
